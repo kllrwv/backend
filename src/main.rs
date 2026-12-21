@@ -1,8 +1,8 @@
 mod admin;
-mod chat;
-mod mailbox;
 mod auth;
+mod chat;
 mod locale;
+mod mailbox;
 mod media;
 mod profile;
 mod push;
@@ -159,7 +159,10 @@ async fn main() -> anyhow::Result<()> {
         mailbox: mailbox::Service::from_env()?,
     }));
     admin::bootstrap(&app).await?;
-    tokio::spawn({ let app = app.clone(); async move { mailbox::bootstrap(&app).await } });
+    tokio::spawn({
+        let app = app.clone();
+        async move { mailbox::bootstrap(&app).await }
+    });
     if let Some(bot) = app.0.bot.clone() {
         tokio::spawn(telegram::poll(app.clone(), bot));
         tokio::spawn(admin::deliver_audit(app.clone()));
@@ -174,7 +177,11 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(admin::dispatch(app.clone()));
     let listener = tokio::net::TcpListener::bind(env::var("API_BIND")?).await?;
     println!("killerwave api on {}", listener.local_addr()?);
-    axum::serve(listener, router(app).into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        router(app).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 fn router(app: App) -> Router {
@@ -201,7 +208,10 @@ fn router(app: App) -> Router {
         )
         .route("/api/profile/avatar", get(profile::avatar))
         .route("/api/profiles/{handle}", get(community::view))
-        .route("/api/accounts/{id}/connections/{direction}", get(community::connections))
+        .route(
+            "/api/accounts/{id}/connections/{direction}",
+            get(community::connections),
+        )
         .route("/api/accounts/{id}/banner", get(community::banner))
         .route("/api/accounts/{id}/block", post(community::block))
         .route(
@@ -218,7 +228,10 @@ fn router(app: App) -> Router {
             get(community::preferences).post(community::set_preference),
         )
         .route("/api/settings/blocked", get(community::blocked))
-        .route("/api/settings/usernames", get(profile::aliases::own).post(profile::aliases::toggle))
+        .route(
+            "/api/settings/usernames",
+            get(profile::aliases::own).post(profile::aliases::toggle),
+        )
         .route("/api/settings/security", get(security::summary))
         .route("/api/settings/totp/start", post(totp::start))
         .route("/api/settings/totp/confirm", post(totp::confirm))

@@ -2,8 +2,8 @@ mod accounts;
 mod aliases;
 mod audit;
 mod audit_message;
-mod moderation;
 mod mailboxes;
+mod moderation;
 mod ops;
 use crate::{ApiError, App, Result, auth, profile};
 pub(crate) use audit::deliver_audit;
@@ -121,7 +121,9 @@ pub struct Actor {
 }
 impl Actor {
     pub fn allows(&self, permission: &str) -> bool {
-        if permission == crate::mailbox::PERMISSION { return self.mailboxes_create; }
+        if permission == crate::mailbox::PERMISSION {
+            return self.mailboxes_create;
+        }
         self.owner || self.permissions.iter().any(|v| v == permission)
     }
     fn require(&self, permission: &str) -> Result<()> {
@@ -294,8 +296,14 @@ pub fn routes() -> Router<App> {
                 .layer(DefaultBodyLimit::max(crate::media::IMAGE_LIMIT + 16 * 1024)),
         )
         .route("/api/admin/roles", get(accounts::roles))
-        .route("/api/admin/accounts/{id}/usernames", get(aliases::list).post(aliases::edit))
-        .route("/api/admin/accounts/{id}/mailboxes", get(mailboxes::list).post(mailboxes::create))
+        .route(
+            "/api/admin/accounts/{id}/usernames",
+            get(aliases::list).post(aliases::edit),
+        )
+        .route(
+            "/api/admin/accounts/{id}/mailboxes",
+            get(mailboxes::list).post(mailboxes::create),
+        )
         .route("/api/admin/roles/{id}", post(accounts::assign))
         .route("/api/admin/reports", get(moderation::queue))
         .route("/api/admin/reports/{id}/review", post(moderation::review))

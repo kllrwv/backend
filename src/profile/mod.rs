@@ -114,7 +114,8 @@ pub async fn save(
     let mut tx = app.0.db.begin().await?;
     if remove_avatar || avatar_id.is_some() {
         sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
-            .execute(&mut *tx).await?;
+            .execute(&mut *tx)
+            .await?;
     }
     if let Some(id) = avatar_id {
         media::retain(&mut tx, id).await?;
@@ -143,7 +144,9 @@ pub async fn save(
     })?;
     if remove_avatar || avatar_id.is_some() {
         sqlx::query("UPDATE media_gc SET delete_after=least(delete_after,now()) WHERE owner_id=$1")
-            .bind(profile.id).execute(&mut *tx).await?;
+            .bind(profile.id)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("UPDATE admin_events SET undo=NULL WHERE target_id=$1 AND action='avatar' AND undo IS NOT NULL")
             .bind(profile.id).execute(&mut *tx).await?;
     }

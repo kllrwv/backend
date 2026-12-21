@@ -60,7 +60,7 @@ impl Delivery {
             .zip(self.post_id)
             .map(|(name, post)| format!("/@{name}/post/{post}"));
         let url = match self.kind.as_str() {
-            "message" => format!("/chats?with={}",self.message_sender?),
+            "message" => format!("/chats?with={}", self.message_sender?),
             "reminders" => "/".to_owned(),
             "following" | "recommendations" => post_url?,
             "activity" => post_url

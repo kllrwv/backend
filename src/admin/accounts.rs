@@ -68,7 +68,8 @@ pub async fn create_review(
     .bind(name)
     .bind(hash)
     .fetch_optional(&mut *tx)
-    .await.map_err(profile::aliases::conflict)?
+    .await
+    .map_err(profile::aliases::conflict)?
     .ok_or(CONFLICT)?;
     audit::append(
         &mut tx,
@@ -459,11 +460,18 @@ async fn revoke_security(db: &mut PgConnection, id: Uuid, action: &str) -> Resul
 pub(super) async fn backfill_retained_avatars(app: &App) -> anyhow::Result<()> {
     let rows: Vec<(Uuid,Vec<u8>)> = sqlx::query_as("SELECT id,undo FROM admin_events WHERE action='avatar' AND undo IS NOT NULL AND EXISTS (SELECT 1 FROM media_gc WHERE owner_id IS NULL AND delete_after>now())")
         .fetch_all(&app.0.db).await?;
-    for (event,data) in rows {
-        let Ok(data) = app.0.contacts.open_admin_event(event,data) else { continue };
-        let Ok(Undo::Changes(changes)) = serde_json::from_str::<Undo>(&data) else { continue };
+    for (event, data) in rows {
+        let Ok(data) = app.0.contacts.open_admin_event(event, data) else {
+            continue;
+        };
+        let Ok(Undo::Changes(changes)) = serde_json::from_str::<Undo>(&data) else {
+            continue;
+        };
         for change in changes {
-            if let Some(object) = change.before["avatar_object_id"].as_str().and_then(|value|value.parse::<Uuid>().ok()) {
+            if let Some(object) = change.before["avatar_object_id"]
+                .as_str()
+                .and_then(|value| value.parse::<Uuid>().ok())
+            {
                 sqlx::query("UPDATE media_gc SET owner_id=$2,delete_after=CASE WHEN EXISTS (SELECT 1 FROM accounts WHERE id=$2) THEN delete_after ELSE now() END WHERE object_id=$1 AND owner_id IS NULL")
                     .bind(object).bind(change.id).execute(&app.0.db).await?;
             }
@@ -472,11 +480,17 @@ pub(super) async fn backfill_retained_avatars(app: &App) -> anyhow::Result<()> {
     Ok(())
 }
 pub async fn prepare_restore(db: &mut PgConnection, before: &Value, after: &Value) -> Result<()> {
-    if let Some(old) = before["avatar_object_id"].as_str().and_then(|value| value.parse::<Uuid>().ok())
+    if let Some(old) = before["avatar_object_id"]
+        .as_str()
+        .and_then(|value| value.parse::<Uuid>().ok())
         && before["avatar_object_id"] != after["avatar_object_id"]
     {
-        let pending: Option<Uuid> = sqlx::query_scalar("SELECT object_id FROM media_gc WHERE object_id=$1 AND delete_after>now() FOR UPDATE")
-            .bind(old).fetch_optional(&mut *db).await?;
+        let pending: Option<Uuid> = sqlx::query_scalar(
+            "SELECT object_id FROM media_gc WHERE object_id=$1 AND delete_after>now() FOR UPDATE",
+        )
+        .bind(old)
+        .fetch_optional(&mut *db)
+        .await?;
         if pending.is_none() {
             return Err(CONFLICT);
         }
@@ -605,12 +619,19 @@ pub async fn assign(
     let (mut tx, actor) = mutate(&app.0.db, &actor, "admins.grant").await?;
     let target_id = Uuid::parse_str(&handle).ok();
     let username = profile::aliases::normalize(&handle).ok();
-    if target_id.is_none() && username.is_none() { return Err(INVALID); }
+    if target_id.is_none() && username.is_none() {
+        return Err(INVALID);
+    }
     let id: Uuid = sqlx::query_scalar(
         "SELECT a.id FROM accounts a WHERE a.deleted_at IS NULL AND (a.id=$1 OR a.id=(
             SELECT account_id FROM account_usernames WHERE username=$2 AND enabled))
          ORDER BY (a.id=$1) DESC NULLS LAST LIMIT 1",
-    ).bind(target_id).bind(username).fetch_optional(&mut *tx).await?.ok_or(MISSING)?;
+    )
+    .bind(target_id)
+    .bind(username)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(MISSING)?;
     if actor.id == id
         || input
             .permissions

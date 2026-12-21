@@ -264,7 +264,9 @@ async fn send(
                     "round" => body.round = text == "true",
                     "voice" => body.voice = text == "true",
                     "duration_ms" => body.duration_ms = Some(text.parse().map_err(|_| INVALID)?),
-                    "waveform" => body.waveform = serde_json::from_str(text).map_err(|_| INVALID)?,
+                    "waveform" => {
+                        body.waveform = serde_json::from_str(text).map_err(|_| INVALID)?
+                    }
                     _ => return Err(INVALID),
                 }
             }
@@ -281,7 +283,11 @@ async fn send(
     {
         return Err(INVALID);
     }
-    if (body.voice && !body.mime.as_deref().is_some_and(|s| s.starts_with("audio/")))
+    if (body.voice
+        && !body
+            .mime
+            .as_deref()
+            .is_some_and(|s| s.starts_with("audio/")))
         || body.waveform.len() > 48
         || body.waveform.iter().any(|&value| value > 100)
         || (!body.waveform.is_empty() && !body.voice)

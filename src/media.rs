@@ -248,10 +248,12 @@ pub async fn stage(app: &App, upload: &Upload) -> Result<Uuid> {
 pub(crate) async fn stage_bytes(app: &App, mime: &str, bytes: Bytes) -> Result<Uuid> {
     let store = app.0.media.as_ref().ok_or(STORAGE_UNAVAILABLE)?;
     let id = Uuid::new_v4();
-    sqlx::query("INSERT INTO media_gc(object_id,delete_after) VALUES ($1, now() + interval '1 hour')")
-        .bind(id)
-        .execute(&app.0.db)
-        .await?;
+    sqlx::query(
+        "INSERT INTO media_gc(object_id,delete_after) VALUES ($1, now() + interval '1 hour')",
+    )
+    .bind(id)
+    .execute(&app.0.db)
+    .await?;
     let size = bytes.len() as i64;
     let response = store.send(Method::PUT, id, Some(mime), None, bytes).await?;
     if !response.status().is_success() {
@@ -345,7 +347,8 @@ pub fn legacy_image(data: Vec<u8>) -> Response {
 pub(crate) async fn purge_expired(db: &PgPool) -> Result<()> {
     let mut tx = db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
-        .execute(&mut *tx).await?;
+        .execute(&mut *tx)
+        .await?;
     for query in [
         "DELETE FROM accounts WHERE id IN (SELECT id FROM accounts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 10)",
         "DELETE FROM posts WHERE id IN (SELECT id FROM posts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 100)",
@@ -388,7 +391,10 @@ async fn collect_due(store: &Store, db: &PgPool) -> Result<()> {
             "SELECT EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1)"
         ).bind(id).fetch_one(&mut *tx).await?;
         if referenced {
-            sqlx::query("DELETE FROM media_gc WHERE object_id=$1").bind(id).execute(&mut *tx).await?;
+            sqlx::query("DELETE FROM media_gc WHERE object_id=$1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             tx.commit().await?;
             continue;
         }

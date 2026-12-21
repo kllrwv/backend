@@ -230,8 +230,14 @@ pub async fn email_start(
         return Err(CONTACT_UNAVAILABLE);
     }
     if let Err(error) = auth::send_email(
-        &app, &email, &code, input.lang, auth::abuse::MailKind::Change { client },
-    ).await {
+        &app,
+        &email,
+        &code,
+        input.lang,
+        auth::abuse::MailKind::Change { client },
+    )
+    .await
+    {
         sqlx::query("DELETE FROM account_changes WHERE id=$1")
             .bind(id)
             .execute(&app.0.db)
@@ -454,7 +460,8 @@ pub async fn delete_account(
     let hash = verify(&app, viewer.id, input.password).await?;
     let mut tx = app.0.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
-        .execute(&mut *tx).await?;
+        .execute(&mut *tx)
+        .await?;
     let deleted = sqlx::query("DELETE FROM accounts WHERE id=$1 AND password_hash=$2 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_roles WHERE owner AND account_id=$1)")
         .bind(viewer.id)
         .bind(hash)

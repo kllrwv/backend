@@ -104,7 +104,11 @@ pub async fn connections(
     let (after_count, after_id) = match input.after {
         Some(cursor) => {
             let (count, id) = cursor.split_once(':').ok_or(INVALID)?;
-            let count = count.parse::<i64>().ok().filter(|count| *count >= 0).ok_or(INVALID)?;
+            let count = count
+                .parse::<i64>()
+                .ok()
+                .filter(|count| *count >= 0)
+                .ok_or(INVALID)?;
             let id = Uuid::parse_str(id).map_err(|_| INVALID)?;
             (Some(count), Some(id))
         }
@@ -123,7 +127,10 @@ pub async fn connections(
             .ok_or(MISSING)?;
     let has_more = accounts.len() > PAGE_SIZE;
     accounts.truncate(PAGE_SIZE);
-    let next = accounts.last().filter(|_| has_more).map(|last| format!("{}:{}", last.followers, last.id));
+    let next = accounts
+        .last()
+        .filter(|_| has_more)
+        .map(|last| format!("{}:{}", last.followers, last.id));
     Ok(Json(ConnectionPage { accounts, next }))
 }
 pub async fn block(

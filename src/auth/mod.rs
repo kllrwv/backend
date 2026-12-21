@@ -141,7 +141,11 @@ pub(crate) async fn rate(app: &App, id: &str, maximum: i32, seconds: i64) -> Res
     rate_on(app, &app.0.db, id, maximum, seconds).await
 }
 pub(super) async fn rate_on<'a>(
-    app: &App, db: impl sqlx::PgExecutor<'a>, id: &str, maximum: i32, seconds: i64,
+    app: &App,
+    db: impl sqlx::PgExecutor<'a>,
+    id: &str,
+    maximum: i32,
+    seconds: i64,
 ) -> Result<()> {
     let hits: i32 = sqlx::query_scalar(
         "INSERT INTO rate_limits(id, hits, expires_at) VALUES($1, 1, now() + $2 * interval '1 second')
@@ -216,7 +220,10 @@ pub async fn register(
     .map_err(|_| UNAVAILABLE)?;
     let attempt = EmailAttempt {
         kind: "register",
-        mail_kind: abuse::MailKind::Register { client, proved: input.captcha.is_some() },
+        mail_kind: abuse::MailKind::Register {
+            client,
+            proved: input.captcha.is_some(),
+        },
         email,
         lang: input.lang,
         password_hash: Some(password_hash),
@@ -411,7 +418,9 @@ async fn begin_email(
         .bind(attempt.password_hash).bind(attempt.account_id)
         .bind(key(app, &id, &code)).bind(FLOW_MINUTES)
         .execute(&app.0.db).await?;
-    if let Err(error) = send_email(app, &attempt.email, &code, attempt.lang, attempt.mail_kind).await {
+    if let Err(error) =
+        send_email(app, &attempt.email, &code, attempt.lang, attempt.mail_kind).await
+    {
         sqlx::query("DELETE FROM auth_flows WHERE id=$1")
             .bind(&id)
             .execute(&app.0.db)
@@ -436,7 +445,13 @@ async fn begin_email(
         Json(view),
     ))
 }
-async fn send_email(app: &App, email: &str, code: &str, lang: Lang, kind: abuse::MailKind) -> Result<()> {
+async fn send_email(
+    app: &App,
+    email: &str,
+    code: &str,
+    lang: Lang,
+    kind: abuse::MailKind,
+) -> Result<()> {
     let _slot = app.0.abuse.smtp.try_acquire().map_err(|_| RATE)?;
     abuse::reserve_email(app, email, kind).await?;
     let copy = &app.0.translations.get(lang.as_str()).email;

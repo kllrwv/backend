@@ -1,6 +1,17 @@
-use super::{Actor, DENIED, MISSING, allows_target, audit::{self, Undo}, mutate, panel_actor};
-use crate::{ApiError, App, Result, profile::aliases::{self, Alias}};
-use axum::{Json, extract::{Path, State}, http::StatusCode};
+use super::{
+    Actor, DENIED, MISSING, allows_target,
+    audit::{self, Undo},
+    mutate, panel_actor,
+};
+use crate::{
+    ApiError, App, Result,
+    profile::aliases::{self, Alias},
+};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use axum_extra::extract::CookieJar;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -21,13 +32,22 @@ pub struct AliasChange {
     pub before: Option<Alias>,
     pub after: Option<Alias>,
 }
-pub async fn list(State(app): State<App>, jar: CookieJar, Path(id): Path<Uuid>) -> Result<Json<Vec<Alias>>> {
+pub async fn list(
+    State(app): State<App>,
+    jar: CookieJar,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Alias>>> {
     let actor = panel_actor(&app, &jar, Some(PERMISSION)).await?;
     let mut db = app.0.db.acquire().await?;
     allows_target(&mut db, &actor, id).await?;
     Ok(Json(aliases::list(&mut db, id).await?))
 }
-pub async fn edit(State(app): State<App>, jar: CookieJar, Path(id): Path<Uuid>, Json(input): Json<Edit>) -> Result<StatusCode> {
+pub async fn edit(
+    State(app): State<App>,
+    jar: CookieJar,
+    Path(id): Path<Uuid>,
+    Json(input): Json<Edit>,
+) -> Result<StatusCode> {
     let actor = panel_actor(&app, &jar, Some(PERMISSION)).await?;
     let (mut tx, actor) = mutate(&app.0.db, &actor, PERMISSION).await?;
     lock_target(&mut tx, &actor, id).await?;
@@ -36,11 +56,22 @@ pub async fn edit(State(app): State<App>, jar: CookieJar, Path(id): Path<Uuid>, 
             let username = aliases::assignable(&username)?;
             let slot = sqlx::query_scalar("SELECT candidate::smallint FROM generate_series(1,72) AS slots(candidate) WHERE NOT EXISTS (SELECT 1 FROM account_usernames h WHERE account_id=$1 AND h.slot=candidate) ORDER BY candidate LIMIT 1")
                 .bind(id).fetch_optional(&mut *tx).await?.ok_or(ApiError(StatusCode::CONFLICT, "aliases_limit"))?;
-            (slot, None, Some(Alias { username, enabled: true }), "alias_add")
+            (
+                slot,
+                None,
+                Some(Alias {
+                    username,
+                    enabled: true,
+                }),
+                "alias_add",
+            )
         }
         Edit::Rename { existing, username } => {
             let (slot, before) = find(&mut tx, id, &existing).await?;
-            let after = Alias { username: aliases::assignable(&username)?, enabled: before.enabled };
+            let after = Alias {
+                username: aliases::assignable(&username)?,
+                enabled: before.enabled,
+            };
             (slot, Some(before), Some(after), "alias_rename")
         }
         Edit::Remove { username } => {
@@ -51,9 +82,18 @@ pub async fn edit(State(app): State<App>, jar: CookieJar, Path(id): Path<Uuid>, 
     if before != after {
         write(&mut tx, id, slot, after.as_ref()).await?;
         let mut details = json!({});
-        if let Some(alias) = &before { details["previous_username"] = json!(format!("@{}", alias.username)); }
-        if let Some(alias) = &after { details["new_username"] = json!(format!("@{}", alias.username)); }
-        let undo = Undo::Alias(AliasChange { account: id, slot, before, after });
+        if let Some(alias) = &before {
+            details["previous_username"] = json!(format!("@{}", alias.username));
+        }
+        if let Some(alias) = &after {
+            details["new_username"] = json!(format!("@{}", alias.username));
+        }
+        let undo = Undo::Alias(AliasChange {
+            account: id,
+            slot,
+            before,
+            after,
+        });
         audit::append(&mut tx, &app, &actor, action, Some(id), details, Some(undo)).await?;
     }
     tx.commit().await?;
@@ -71,13 +111,18 @@ async fn find(db: &mut PgConnection, id: Uuid, username: &str) -> Result<(i16, A
     Ok((slot, Alias { username, enabled }))
 }
 async fn write(db: &mut PgConnection, id: Uuid, slot: i16, value: Option<&Alias>) -> Result<()> {
-    if !(1..=72).contains(&slot) { return Err(DENIED); }
+    if !(1..=72).contains(&slot) {
+        return Err(DENIED);
+    }
     if let Some(alias) = value {
         sqlx::query("INSERT INTO account_usernames(account_id,slot,username,enabled) VALUES($1,$2,$3,$4) ON CONFLICT (account_id,slot) DO UPDATE SET username=EXCLUDED.username,enabled=EXCLUDED.enabled")
             .bind(id).bind(slot).bind(&alias.username).bind(alias.enabled).execute(db).await.map_err(aliases::conflict)?;
     } else {
         sqlx::query("DELETE FROM account_usernames WHERE account_id=$1 AND slot=$2")
-            .bind(id).bind(slot).execute(db).await?;
+            .bind(id)
+            .bind(slot)
+            .execute(db)
+            .await?;
     }
     Ok(())
 }
@@ -86,6 +131,8 @@ pub async fn restore(db: &mut PgConnection, actor: &Actor, change: &AliasChange)
     lock_target(db, actor, change.account).await?;
     let current = sqlx::query_as("SELECT username,enabled FROM account_usernames WHERE account_id=$1 AND slot=$2 AND slot>0 FOR UPDATE")
         .bind(change.account).bind(change.slot).fetch_optional(&mut *db).await?;
-    if current != change.after { return Err(super::CONFLICT); }
+    if current != change.after {
+        return Err(super::CONFLICT);
+    }
     write(db, change.account, change.slot, change.before.as_ref()).await
 }

@@ -64,7 +64,10 @@ async fn messages_are_private_and_retries_are_idempotent(db: PgPool) {
     assert_eq!(first["id"], second["id"]);
     assert_eq!(first["body"]["voice"], true);
     assert_eq!(first["body"]["duration_ms"], 1400);
-    assert_eq!(first["body"]["waveform"], serde_json::json!([12,42,90,28]));
+    assert_eq!(
+        first["body"]["waveform"],
+        serde_json::json!([12, 42, 90, 28])
+    );
     let (payload, file): (Vec<u8>, Vec<u8>) =
         sqlx::query_as("select payload,attachment from direct_messages")
             .fetch_one(&db)
