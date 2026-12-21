@@ -248,7 +248,7 @@ pub async fn stage(app: &App, upload: &Upload) -> Result<Uuid> {
 pub(crate) async fn stage_bytes(app: &App, mime: &str, bytes: Bytes) -> Result<Uuid> {
     let store = app.0.media.as_ref().ok_or(STORAGE_UNAVAILABLE)?;
     let id = Uuid::new_v4();
-    sqlx::query("INSERT INTO media_gc VALUES ($1, now() + interval '1 hour')")
+    sqlx::query("INSERT INTO media_gc(object_id,delete_after) VALUES ($1, now() + interval '1 hour')")
         .bind(id)
         .execute(&app.0.db)
         .await?;
@@ -342,11 +342,28 @@ pub fn legacy_image(data: Vec<u8>) -> Response {
     )
         .into_response()
 }
+pub(crate) async fn purge_expired(db: &PgPool) -> Result<()> {
+    let mut tx = db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
+        .execute(&mut *tx).await?;
+    for query in [
+        "DELETE FROM accounts WHERE id IN (SELECT id FROM accounts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 10)",
+        "DELETE FROM posts WHERE id IN (SELECT id FROM posts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 100)",
+        "DELETE FROM post_media WHERE (post_id,position) IN (SELECT post_id,position FROM post_media WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 100)",
+        "DELETE FROM polls WHERE post_id IN (SELECT post_id FROM polls WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 100)",
+        "UPDATE accounts SET avatar=NULL,avatar_object_id=NULL,avatar_hidden=false WHERE avatar_hidden AND avatar_hidden_at<=now()-interval '30 days' AND id IN (SELECT id FROM accounts WHERE avatar_hidden AND avatar_hidden_at<=now()-interval '30 days' ORDER BY avatar_hidden_at LIMIT 100)",
+        "UPDATE accounts SET banner_object_id=NULL,banner_hidden=false WHERE banner_hidden AND banner_hidden_at<=now()-interval '30 days' AND id IN (SELECT id FROM accounts WHERE banner_hidden AND banner_hidden_at<=now()-interval '30 days' ORDER BY banner_hidden_at LIMIT 100)",
+    ] {
+        sqlx::query(query).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
 pub async fn collect(app: App) {
     let Some(store) = app.0.media.as_ref() else {
         return;
     };
-    let mut interval = tokio::time::interval(Duration::from_secs(30));
+    let mut interval = tokio::time::interval(Duration::from_secs(10));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         interval.tick().await;
@@ -356,7 +373,7 @@ pub async fn collect(app: App) {
     }
 }
 async fn collect_due(store: &Store, db: &PgPool) -> Result<()> {
-    for _ in 0..20 {
+    for _ in 0..80 {
         let mut tx = db.begin().await?;
         let id: Option<Uuid> = sqlx::query_scalar(
             "SELECT object_id FROM media_gc WHERE delete_after <= now()
@@ -367,6 +384,14 @@ async fn collect_due(store: &Store, db: &PgPool) -> Result<()> {
         let Some(id) = id else {
             break;
         };
+        let referenced: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1)"
+        ).bind(id).fetch_one(&mut *tx).await?;
+        if referenced {
+            sqlx::query("DELETE FROM media_gc WHERE object_id=$1").bind(id).execute(&mut *tx).await?;
+            tx.commit().await?;
+            continue;
+        }
         let response = store
             .send(Method::DELETE, id, None, None, Bytes::new())
             .await;
@@ -421,9 +446,11 @@ pub async fn measure(app: App) {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.parse::<i64>().ok())
             {
-                let _ = sqlx::query("INSERT INTO media_sizes(object_id,bytes) VALUES ($1,$2) ON CONFLICT DO NOTHING")
+                let _ = sqlx::query("INSERT INTO media_sizes(object_id,bytes) SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1) ON CONFLICT DO NOTHING")
                     .bind(id).bind(bytes).execute(&app.0.db).await;
             }
         }
     }
 }
+#[cfg(test)]
+mod tests;

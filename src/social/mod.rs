@@ -367,7 +367,7 @@ pub async fn delete_post(
 ) -> Result<StatusCode> {
     let viewer = profile::completed(&app, &jar).await?;
     let removed =
-        sqlx::query("UPDATE posts SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL AND (author_id=$2 OR wall_owner_id=$2)")
+        sqlx::query("DELETE FROM posts WHERE id=$1 AND deleted_at IS NULL AND (author_id=$2 OR wall_owner_id=$2)")
             .bind(id)
             .bind(viewer.id)
             .execute(&app.0.db)

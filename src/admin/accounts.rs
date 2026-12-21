@@ -456,7 +456,31 @@ async fn revoke_security(db: &mut PgConnection, id: Uuid, action: &str) -> Resul
     }
     Ok(removed)
 }
+pub(super) async fn backfill_retained_avatars(app: &App) -> anyhow::Result<()> {
+    let rows: Vec<(Uuid,Vec<u8>)> = sqlx::query_as("SELECT id,undo FROM admin_events WHERE action='avatar' AND undo IS NOT NULL AND EXISTS (SELECT 1 FROM media_gc WHERE owner_id IS NULL AND delete_after>now())")
+        .fetch_all(&app.0.db).await?;
+    for (event,data) in rows {
+        let Ok(data) = app.0.contacts.open_admin_event(event,data) else { continue };
+        let Ok(Undo::Changes(changes)) = serde_json::from_str::<Undo>(&data) else { continue };
+        for change in changes {
+            if let Some(object) = change.before["avatar_object_id"].as_str().and_then(|value|value.parse::<Uuid>().ok()) {
+                sqlx::query("UPDATE media_gc SET owner_id=$2,delete_after=CASE WHEN EXISTS (SELECT 1 FROM accounts WHERE id=$2) THEN delete_after ELSE now() END WHERE object_id=$1 AND owner_id IS NULL")
+                    .bind(object).bind(change.id).execute(&app.0.db).await?;
+            }
+        }
+    }
+    Ok(())
+}
 pub async fn prepare_restore(db: &mut PgConnection, before: &Value, after: &Value) -> Result<()> {
+    if let Some(old) = before["avatar_object_id"].as_str().and_then(|value| value.parse::<Uuid>().ok())
+        && before["avatar_object_id"] != after["avatar_object_id"]
+    {
+        let pending: Option<Uuid> = sqlx::query_scalar("SELECT object_id FROM media_gc WHERE object_id=$1 AND delete_after>now() FOR UPDATE")
+            .bind(old).fetch_optional(&mut *db).await?;
+        if pending.is_none() {
+            return Err(CONFLICT);
+        }
+    }
     if before.get("email_lookup").is_some() || before.get("phone_key").is_some() {
         contact_lock(db).await?;
         for (kind, key) in [("email", "email_lookup"), ("phone", "phone_key")] {
@@ -473,7 +497,7 @@ pub async fn prepare_restore(db: &mut PgConnection, before: &Value, after: &Valu
     }
     Ok(())
 }
-pub async fn finish_restore(db: &mut PgConnection, before: &Value, after: &Value) -> Result<()> {
+pub async fn finish_restore(db: &mut PgConnection, before: &Value) -> Result<()> {
     if let Some(old) = before["avatar_object_id"]
         .as_str()
         .and_then(|s| s.parse::<Uuid>().ok())
@@ -483,14 +507,14 @@ pub async fn finish_restore(db: &mut PgConnection, before: &Value, after: &Value
             .execute(&mut *db)
             .await?;
     }
-    reschedule_avatar(db, after).await
+    Ok(())
 }
 async fn reschedule_avatar(db: &mut PgConnection, previous: &Value) -> Result<()> {
     if let Some(id) = previous["avatar_object_id"]
         .as_str()
         .and_then(|s| s.parse::<Uuid>().ok())
     {
-        sqlx::query("UPDATE media_gc SET delete_after=now()+interval '31 days' WHERE object_id=$1")
+        sqlx::query("UPDATE media_gc SET delete_after=now()+interval '30 days' WHERE object_id=$1")
             .bind(id)
             .execute(db)
             .await?;
@@ -529,7 +553,7 @@ pub async fn upload_avatar(
         id,
         -1,
         "accounts.profile.write",
-        json!({"avatar_object_id":object,"avatar_hidden":false}),
+        json!({"avatar_object_id":object,"avatar_hidden":false,"avatar":null}),
     )
     .await?;
     reschedule_avatar(&mut tx, &change.before).await?;

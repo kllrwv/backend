@@ -112,13 +112,18 @@ pub async fn save(
         None => None,
     };
     let mut tx = app.0.db.begin().await?;
+    if remove_avatar || avatar_id.is_some() {
+        sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
+            .execute(&mut *tx).await?;
+    }
     if let Some(id) = avatar_id {
         media::retain(&mut tx, id).await?;
     }
     let updated = sqlx::query_as(
         "UPDATE accounts SET display_name=$2, username=$3, bio=$4,
           avatar=CASE WHEN $5::uuid IS NULL AND NOT $6 THEN avatar ELSE NULL END,
-          avatar_object_id=CASE WHEN $6 THEN NULL ELSE COALESCE($5,avatar_object_id) END
+          avatar_object_id=CASE WHEN $6 THEN NULL ELSE COALESCE($5,avatar_object_id) END,
+          avatar_hidden=CASE WHEN $5 IS NOT NULL OR $6 THEN false ELSE avatar_hidden END
          WHERE id=$1 RETURNING id, username, display_name, bio,
           NOT avatar_hidden AND (avatar IS NOT NULL OR avatar_object_id IS NOT NULL) AS has_avatar",
     )
@@ -136,6 +141,12 @@ pub async fn save(
         }
         _ => error.into(),
     })?;
+    if remove_avatar || avatar_id.is_some() {
+        sqlx::query("UPDATE media_gc SET delete_after=least(delete_after,now()) WHERE owner_id=$1")
+            .bind(profile.id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE admin_events SET undo=NULL WHERE target_id=$1 AND action='avatar' AND undo IS NOT NULL")
+            .bind(profile.id).execute(&mut *tx).await?;
+    }
     tx.commit().await?;
     Ok(Json(updated))
 }

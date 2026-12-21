@@ -221,7 +221,7 @@ pub async fn upload_banner(
     let object = media::stage(&app, &upload).await?;
     let mut tx = app.0.db.begin().await?;
     media::retain(&mut tx, object).await?;
-    sqlx::query("UPDATE accounts SET banner_object_id=$2 WHERE id=$1")
+    sqlx::query("UPDATE accounts SET banner_object_id=$2,banner_hidden=false WHERE id=$1")
         .bind(viewer.id)
         .bind(object)
         .execute(&mut *tx)
@@ -232,7 +232,7 @@ pub async fn upload_banner(
 pub async fn remove_banner(State(app): State<App>, jar: CookieJar) -> Result<StatusCode> {
     let viewer = profile::completed(&app, &jar).await?;
     sqlx::query(
-        "UPDATE accounts SET banner_object_id=NULL WHERE id=$1 AND banner_object_id IS NOT NULL",
+        "UPDATE accounts SET banner_object_id=NULL,banner_hidden=false WHERE id=$1 AND (banner_object_id IS NOT NULL OR banner_hidden)",
     )
     .bind(viewer.id)
     .execute(&app.0.db)

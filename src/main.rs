@@ -304,6 +304,9 @@ async fn cleanup(app: App) {
     let mut interval = tokio::time::interval(Duration::from_secs(600));
     loop {
         interval.tick().await;
+        if media::purge_expired(&app.0.db).await.is_err() {
+            eprintln!("expired content cleanup failed");
+        }
         for query in [
             "DELETE FROM auth_flows WHERE expires_at <= now()",
             "DELETE FROM totp_enrollments WHERE expires_at <= now()",

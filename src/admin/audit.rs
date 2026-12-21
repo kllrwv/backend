@@ -289,7 +289,7 @@ pub async fn undo(
                 )
                 .await?;
                 if matches!(change.entity, Entity::Account) {
-                    accounts::finish_restore(&mut tx, &change.before, &change.after).await?;
+                    accounts::finish_restore(&mut tx, &change.before).await?;
                 }
             }
         }

@@ -96,6 +96,7 @@ impl Settings {
     }
 }
 pub async fn bootstrap(app: &App) -> anyhow::Result<()> {
+    accounts::backfill_retained_avatars(app).await?;
     if let Some(id) = app.0.admin.bootstrap {
         sqlx::query(
             "INSERT INTO admin_roles(account_id,owner,permissions)

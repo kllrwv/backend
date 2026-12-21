@@ -39,6 +39,9 @@ async fn messages_are_private_and_retries_are_idempotent(db: PgPool) {
                 multipart::Form::new()
                     .text("request", request.to_string())
                     .text("text", "private note")
+                    .text("voice", "true")
+                    .text("duration_ms", "1400")
+                    .text("waveform", "[12,42,90,28]")
                     .part(
                         "file",
                         multipart::Part::bytes(b"OggSprivate audio".to_vec())
@@ -59,6 +62,9 @@ async fn messages_are_private_and_retries_are_idempotent(db: PgPool) {
         .unwrap();
     let second = send().await.unwrap().json::<Value>().await.unwrap();
     assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["body"]["voice"], true);
+    assert_eq!(first["body"]["duration_ms"], 1400);
+    assert_eq!(first["body"]["waveform"], serde_json::json!([12,42,90,28]));
     let (payload, file): (Vec<u8>, Vec<u8>) =
         sqlx::query_as("select payload,attachment from direct_messages")
             .fetch_one(&db)

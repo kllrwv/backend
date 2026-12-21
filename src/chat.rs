@@ -44,6 +44,9 @@ struct Content {
     post: Option<Uuid>,
     mime: Option<String>,
     round: bool,
+    voice: bool,
+    duration_ms: Option<u32>,
+    waveform: Vec<u8>,
     title: String,
 }
 #[derive(sqlx::FromRow)]
@@ -259,6 +262,9 @@ async fn send(
                     "quote" if text.chars().count() <= 4000 => body.quote = text.into(),
                     "post" => body.post = Some(Uuid::parse_str(text).map_err(|_| INVALID)?),
                     "round" => body.round = text == "true",
+                    "voice" => body.voice = text == "true",
+                    "duration_ms" => body.duration_ms = Some(text.parse().map_err(|_| INVALID)?),
+                    "waveform" => body.waveform = serde_json::from_str(text).map_err(|_| INVALID)?,
                     _ => return Err(INVALID),
                 }
             }
@@ -272,6 +278,16 @@ async fn send(
             .mime
             .as_deref()
             .is_some_and(|s| s.starts_with("video/"))
+    {
+        return Err(INVALID);
+    }
+    if (body.voice && !body.mime.as_deref().is_some_and(|s| s.starts_with("audio/")))
+        || body.waveform.len() > 48
+        || body.waveform.iter().any(|&value| value > 100)
+        || (!body.waveform.is_empty() && !body.voice)
+        || body.duration_ms.is_some_and(|duration| {
+            duration == 0 || duration > 120_000 || (!body.voice && !body.round)
+        })
     {
         return Err(INVALID);
     }

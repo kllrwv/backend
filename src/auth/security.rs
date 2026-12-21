@@ -452,14 +452,18 @@ pub async fn delete_account(
 ) -> Result<(CookieJar, StatusCode)> {
     let viewer = profile::completed(&app, &jar).await?;
     let hash = verify(&app, viewer.id, input.password).await?;
-    let deleted = sqlx::query("UPDATE accounts SET deleted_at=now() WHERE id=$1 AND password_hash=$2 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_roles WHERE owner AND account_id=$1)")
+    let mut tx = app.0.db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(73460650021402)")
+        .execute(&mut *tx).await?;
+    let deleted = sqlx::query("DELETE FROM accounts WHERE id=$1 AND password_hash=$2 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM admin_roles WHERE owner AND account_id=$1)")
         .bind(viewer.id)
         .bind(hash)
-        .execute(&app.0.db)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
     if deleted != 1 {
         return Err(CREDENTIALS);
     }
+    tx.commit().await?;
     auth::logout(State(app), jar).await
 }
