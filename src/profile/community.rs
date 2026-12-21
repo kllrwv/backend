@@ -353,6 +353,7 @@ pub struct Inbox {
     items: Vec<Notice>,
     more: bool,
     unread: i64,
+    chats: i64,
     latest: Option<i64>,
     sound: bool,
 }
@@ -362,8 +363,9 @@ pub async fn notices(
     Query(input): Query<NoticeQuery>,
 ) -> Result<Json<Inbox>> {
     let viewer = profile::completed(&app, &jar).await?;
-    let (unread, latest, sound): (i64, Option<i64>, bool) = sqlx::query_as(
-        "SELECT count(n.id),max(n.id),coalesce((a.notice_preferences->>'sound')::boolean,false)
+    let (unread, latest, sound, chats): (i64, Option<i64>, bool, i64) = sqlx::query_as(
+        "SELECT count(n.id),max(n.id),coalesce((a.notice_preferences->>'sound')::boolean,true),
+          (SELECT count(*) FROM direct_messages d JOIN accounts u ON u.id=d.sender WHERE d.recipient=$1 AND NOT d.recipient_hidden AND NOT d.seen AND u.deleted_at IS NULL AND NOT accounts_blocked(d.sender,$1))
          FROM accounts a LEFT JOIN notifications n ON n.recipient=a.id AND n.read_at IS NULL
           AND NOT accounts_blocked(a.id,n.actor) AND EXISTS (SELECT 1 FROM accounts actor WHERE actor.id=n.actor AND actor.deleted_at IS NULL) AND (n.post_id IS NULL OR visible_post(n.post_id,a.id))
          WHERE a.id=$1 GROUP BY a.id",
@@ -392,6 +394,7 @@ pub async fn notices(
         items,
         more,
         unread,
+        chats,
         latest,
         sound,
     }))

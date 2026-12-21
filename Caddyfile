@@ -5,8 +5,20 @@ killerwave.xyz {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
+	handle /api/mail/internal/* {
+		respond 404
+	}
+	@auth path /api/auth/* /api/settings/email
+	timeouts @auth {
+		read_timeout 12s
+	}
+	request_body @auth {
+		max_size 16KB
+	}
 	handle /api/* {
-		reverse_proxy api:18080
+		reverse_proxy api:18080 {
+			header_up X-Killerwave-Client-IP {remote_host}
+		}
 	}
 	handle /control* {
 		respond 404
@@ -36,5 +48,21 @@ admin.killerwave.xyz {
 	}
 	handle {
 		respond 404
+	}
+}
+mail.killerwave.xyz {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	handle /brand/logo.svg {
+		reverse_proxy web:3000 {
+			rewrite /logo.svg
+		}
+	}
+	handle {
+		reverse_proxy killerwave-webmail:80
 	}
 }

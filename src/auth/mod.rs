@@ -1,3 +1,4 @@
+pub(crate) mod abuse;
 pub(crate) mod contacts;
 pub(crate) mod security;
 pub(crate) mod totp;
@@ -7,7 +8,7 @@ use argon2::{
     password_hash::{SaltString, rand_core::OsRng as PasswordRng},
 };
 use axum::{
-    Json,
+    Extension, Json,
     extract::State,
     http::{HeaderMap, StatusCode, header},
 };
@@ -78,6 +79,7 @@ pub struct Register {
     password: String,
     confirmation: String,
     lang: Lang,
+    captcha: Option<altcha::Payload>,
 }
 #[derive(Deserialize)]
 pub struct Login {
@@ -136,13 +138,18 @@ pub fn hash_password(password: &[u8]) -> std::result::Result<String, argon2::pas
         .to_string())
 }
 pub(crate) async fn rate(app: &App, id: &str, maximum: i32, seconds: i64) -> Result<()> {
+    rate_on(app, &app.0.db, id, maximum, seconds).await
+}
+pub(super) async fn rate_on<'a>(
+    app: &App, db: impl sqlx::PgExecutor<'a>, id: &str, maximum: i32, seconds: i64,
+) -> Result<()> {
     let hits: i32 = sqlx::query_scalar(
         "INSERT INTO rate_limits(id, hits, expires_at) VALUES($1, 1, now() + $2 * interval '1 second')
          ON CONFLICT (id) DO UPDATE SET hits = CASE WHEN rate_limits.expires_at <= now() THEN 1
            ELSE LEAST(rate_limits.hits + 1, $3 + 1) END,
            expires_at = CASE WHEN rate_limits.expires_at <= now() THEN EXCLUDED.expires_at ELSE rate_limits.expires_at END
          RETURNING hits",
-    ).bind(key(app, "rate", id)).bind(seconds).bind(maximum).fetch_one(&app.0.db).await?;
+    ).bind(key(app, "rate", id)).bind(seconds).bind(maximum).fetch_one(db).await?;
     if hits > maximum {
         return Err(RATE);
     }
@@ -173,6 +180,7 @@ pub fn username(value: &str) -> Option<String> {
 pub async fn register(
     State(app): State<App>,
     jar: CookieJar,
+    Extension(client): Extension<abuse::ClientNet>,
     Json(input): Json<Register>,
 ) -> Result<(CookieJar, Json<FlowView>)> {
     let email = checked_email(&input.email)?;
@@ -182,7 +190,9 @@ pub async fn register(
     if input.password != input.confirmation {
         return Err(ApiError(StatusCode::BAD_REQUEST, "password_mismatch"));
     }
-    rate(&app, "registration send budget", 50, 60).await?;
+    if let Some(proof) = &input.captcha {
+        abuse::verify(&app, proof).await?;
+    }
     rate(&app, &format!("register:{email}"), 1, 45).await?;
     let retired: bool = sqlx::query_scalar("SELECT contact_retired('email',$1)")
         .bind(app.0.contacts.email_lookup(&email))
@@ -206,6 +216,7 @@ pub async fn register(
     .map_err(|_| UNAVAILABLE)?;
     let attempt = EmailAttempt {
         kind: "register",
+        mail_kind: abuse::MailKind::Register { client, proved: input.captcha.is_some() },
         email,
         lang: input.lang,
         password_hash: Some(password_hash),
@@ -216,6 +227,7 @@ pub async fn register(
 pub async fn login(
     State(app): State<App>,
     jar: CookieJar,
+    Extension(client): Extension<abuse::ClientNet>,
     Json(input): Json<Login>,
 ) -> Result<(CookieJar, Json<FlowView>)> {
     let raw = input.login.trim();
@@ -286,6 +298,7 @@ pub async fn login(
     rate(&app, &format!("login-send:{id}"), 1, 45).await?;
     let attempt = EmailAttempt {
         kind: "login",
+        mail_kind: abuse::MailKind::Login { client },
         email,
         lang: input.lang,
         password_hash: None,
@@ -375,6 +388,7 @@ pub async fn verify_totp(
 }
 struct EmailAttempt {
     kind: &'static str,
+    mail_kind: abuse::MailKind,
     email: String,
     lang: Lang,
     password_hash: Option<String>,
@@ -397,15 +411,12 @@ async fn begin_email(
         .bind(attempt.password_hash).bind(attempt.account_id)
         .bind(key(app, &id, &code)).bind(FLOW_MINUTES)
         .execute(&app.0.db).await?;
-    if send_email(app, &attempt.email, &code, attempt.lang)
-        .await
-        .is_err()
-    {
+    if let Err(error) = send_email(app, &attempt.email, &code, attempt.lang, attempt.mail_kind).await {
         sqlx::query("DELETE FROM auth_flows WHERE id=$1")
             .bind(&id)
             .execute(&app.0.db)
             .await?;
-        return Err(UNAVAILABLE);
+        return Err(error);
     }
     drop_old_flow(app, &jar).await?;
     let view = flow_view(
@@ -425,7 +436,9 @@ async fn begin_email(
         Json(view),
     ))
 }
-pub(crate) async fn send_email(app: &App, email: &str, code: &str, lang: Lang) -> Result<()> {
+async fn send_email(app: &App, email: &str, code: &str, lang: Lang, kind: abuse::MailKind) -> Result<()> {
+    let _slot = app.0.abuse.smtp.try_acquire().map_err(|_| RATE)?;
+    abuse::reserve_email(app, email, kind).await?;
     let copy = &app.0.translations.get(lang.as_str()).email;
     let body = copy
         .body

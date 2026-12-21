@@ -5,7 +5,7 @@ use crate::{
 };
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State},
     http::StatusCode,
 };
@@ -205,13 +205,13 @@ pub struct Ticket {
 pub async fn email_start(
     State(app): State<App>,
     jar: CookieJar,
+    Extension(client): Extension<auth::abuse::ClientNet>,
     Json(input): Json<EmailStart>,
 ) -> Result<Json<Ticket>> {
     let viewer = profile::completed(&app, &jar).await?;
     let email = auth::checked_email(&input.email)?;
     let password_hash = verify(&app, viewer.id, input.password).await?;
     auth::rate(&app, &format!("change-email:{}", viewer.id), 1, 45).await?;
-    auth::rate(&app, "change-email-send", 50, 60).await?;
     let id = Uuid::new_v4();
     let code = format!("{:06}", OsRng.gen_range(0..1_000_000));
     let lookup = app.0.contacts.email_lookup(&email);
@@ -229,7 +229,9 @@ pub async fn email_start(
     if inserted != 1 {
         return Err(CONTACT_UNAVAILABLE);
     }
-    if let Err(error) = auth::send_email(&app, &email, &code, input.lang).await {
+    if let Err(error) = auth::send_email(
+        &app, &email, &code, input.lang, auth::abuse::MailKind::Change { client },
+    ).await {
         sqlx::query("DELETE FROM account_changes WHERE id=$1")
             .bind(id)
             .execute(&app.0.db)

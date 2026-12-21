@@ -150,6 +150,7 @@ async fn write_values(
     Ok(())
 }
 const CHANGES: &[&str] = &[
+    "mailbox_create",
     "review_account_create",
     "profile",
     "alias_add",

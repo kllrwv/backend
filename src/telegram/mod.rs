@@ -686,7 +686,7 @@ pub(crate) fn phone_number(raw: &str) -> Option<String> {
     ((7..=15).contains(&digits.len()) && !digits.starts_with('0')).then_some(digits)
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{Config, auth::hash_password, router};
     use axum::{Json, Router, routing::post};
@@ -695,14 +695,14 @@ mod tests {
     use sqlx::PgPool;
     use std::sync::{Arc, Mutex};
     use tokio::{net::TcpListener, sync::Semaphore};
-    struct Fixture {
+    pub(crate) struct Fixture {
         app: App,
         bot: Bot,
-        origin: String,
+        pub(crate) origin: String,
         password_hash: String,
         messages: Arc<Mutex<Vec<Value>>>,
     }
-    async fn fixture(db: &PgPool, support_chat: Option<i64>) -> Fixture {
+    pub(crate) async fn fixture(db: &PgPool, support_chat: Option<i64>) -> Fixture {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let bot = Bot {
@@ -715,16 +715,19 @@ mod tests {
         contacts.migrate(db).await.unwrap();
         let app = App(Arc::new(Config {
             db: db.clone(),
+            changes: tokio::sync::broadcast::channel(512).0,
             origin: origin.clone(),
             secure: false,
             secret: "integration-test-key".into(),
             contacts,
             sender: "test@killerwave.local".parse().unwrap(),
+            abuse: crate::auth::abuse::Protection::new(120),
             mailer: AsyncSmtpTransport::<lettre::Tokio1Executor>::builder_dangerous("127.0.0.1")
                 .build(),
             bot: Some(bot.clone()),
             support_chat,
             translations: crate::locale::Translations::load().unwrap(),
+            push: None,
             telegram_web: None,
             hash_slots: Arc::new(Semaphore::new(1)),
             image_slots: Arc::new(Semaphore::new(1)),
@@ -732,6 +735,7 @@ mod tests {
             media: None,
             dummy_hash: password_hash.clone(),
             admin: crate::admin::Settings::for_test(),
+            mailbox: None,
         }));
         let messages = Arc::new(Mutex::new(Vec::<Value>::new()));
         let record = messages.clone();

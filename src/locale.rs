@@ -136,7 +136,8 @@ pub struct Email {
 impl Translations {
     pub fn load() -> anyhow::Result<Self> {
         let override_path = std::env::var_os("LOCALIZATIONS_PATH").filter(|path| !path.is_empty());
-        let default_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("translations.json");
+        let default_path =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend/app/translations.json");
         let path = override_path
             .as_ref()
             .map(PathBuf::from)

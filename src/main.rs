@@ -1,4 +1,6 @@
 mod admin;
+mod chat;
+mod mailbox;
 mod auth;
 mod locale;
 mod media;
@@ -7,7 +9,7 @@ mod push;
 mod social;
 mod status;
 mod telegram;
-use auth::{contacts, security, totp};
+use auth::{abuse, contacts, security, totp};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
@@ -24,18 +26,20 @@ use profile::community;
 use serde_json::json;
 use social::{discovery, poll};
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use std::{env, sync::Arc, time::Duration};
+use std::{env, net::SocketAddr, sync::Arc, time::Duration};
 use telegram::{support, web};
 use tokio::sync::Semaphore;
 #[derive(Clone)]
 struct App(Arc<Config>);
 struct Config {
     db: PgPool,
+    changes: tokio::sync::broadcast::Sender<(uuid::Uuid, uuid::Uuid)>,
     origin: String,
     secure: bool,
     secret: String,
     contacts: contacts::Store,
     mailer: AsyncSmtpTransport<Tokio1Executor>,
+    abuse: abuse::Protection,
     sender: Mailbox,
     translations: locale::Translations,
     push: Option<push::Service>,
@@ -48,6 +52,7 @@ struct Config {
     media: Option<media::Store>,
     dummy_hash: String,
     admin: admin::Settings,
+    mailbox: Option<mailbox::Service>,
 }
 #[derive(Debug)]
 struct ApiError(StatusCode, &'static str);
@@ -128,10 +133,12 @@ async fn main() -> anyhow::Result<()> {
     let push = push::Service::from_env(&origin)?;
     let app = App(Arc::new(Config {
         db,
+        changes: tokio::sync::broadcast::channel(512).0,
         origin,
         secure,
         secret,
         contacts,
+        abuse: abuse::Protection::from_env()?,
         mailer: smtp
             .port(env::var("SMTP_PORT")?.parse()?)
             .timeout(Some(Duration::from_secs(8)))
@@ -149,8 +156,10 @@ async fn main() -> anyhow::Result<()> {
         dummy_hash: auth::hash_password(b"unused password")
             .map_err(|_| anyhow::anyhow!("password hashing initialization failed"))?,
         admin: admin::Settings::from_env(&parsed_origin)?,
+        mailbox: mailbox::Service::from_env()?,
     }));
     admin::bootstrap(&app).await?;
+    tokio::spawn({ let app = app.clone(); async move { mailbox::bootstrap(&app).await } });
     if let Some(bot) = app.0.bot.clone() {
         tokio::spawn(telegram::poll(app.clone(), bot));
         tokio::spawn(admin::deliver_audit(app.clone()));
@@ -165,12 +174,13 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(admin::dispatch(app.clone()));
     let listener = tokio::net::TcpListener::bind(env::var("API_BIND")?).await?;
     println!("killerwave api on {}", listener.local_addr()?);
-    axum::serve(listener, router(app)).await?;
+    axum::serve(listener, router(app).into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }
 fn router(app: App) -> Router {
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/auth/captcha", get(abuse::challenge))
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/email", post(auth::verify_email))
@@ -245,8 +255,11 @@ fn router(app: App) -> Router {
         .route("/api/accounts/{id}/follow", post(social::follow))
         .route("/api/status", get(status::show))
         .merge(admin::routes())
+        .merge(mailbox::routes())
         .merge(push::routes())
+        .merge(chat::routes())
         .layer(DefaultBodyLimit::max(16 * 1024))
+        .layer(middleware::from_fn_with_state(app.clone(), abuse::limit))
         .layer(middleware::from_fn_with_state(app.clone(), browser_request))
         .with_state(app)
 }
@@ -273,6 +286,7 @@ async fn browser_request(State(app): State<App>, request: Request, next: Next) -
         Some(app.0.origin.as_str())
     };
     if !matches!(*request.method(), Method::GET | Method::HEAD)
+        && !mailbox::is_internal(request.uri().path())
         && (origin.is_none() || origin != expected)
     {
         return ApiError(StatusCode::FORBIDDEN, "origin").into_response();
@@ -297,9 +311,12 @@ async fn cleanup(app: App) {
             "DELETE FROM telegram_web_flows WHERE expires_at <= now()",
             "DELETE FROM sessions WHERE expires_at <= now()",
             "DELETE FROM rate_limits WHERE expires_at <= now()",
+            "DELETE FROM chat_deleted_requests WHERE expires_at <= now()",
             "DELETE FROM telegram_support_deliveries WHERE delivered_at < now() - interval '3 days'",
             "DELETE FROM admin_logins WHERE expires_at <= now()",
             "DELETE FROM admin_sessions WHERE expires_at <= now()",
+            "DELETE FROM mailbox_logins WHERE expires_at <= now()",
+            "DELETE FROM mailbox_sessions WHERE expires_at <= now()",
             "UPDATE admin_events SET undo=NULL WHERE undo IS NOT NULL AND created_at <= now()-interval '30 days'",
         ] {
             if sqlx::query(query).execute(&app.0.db).await.is_err() {

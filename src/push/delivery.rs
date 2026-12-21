@@ -9,6 +9,7 @@ use tokio::{
 use uuid::Uuid;
 #[derive(sqlx::FromRow)]
 struct Delivery {
+    message_sender: Option<Uuid>,
     id: i64,
     kind: String,
     variant: Option<i16>,
@@ -59,6 +60,7 @@ impl Delivery {
             .zip(self.post_id)
             .map(|(name, post)| format!("/@{name}/post/{post}"));
         let url = match self.kind.as_str() {
+            "message" => format!("/chats?with={}",self.message_sender?),
             "reminders" => "/".to_owned(),
             "following" | "recommendations" => post_url?,
             "activity" => post_url

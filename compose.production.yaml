@@ -63,6 +63,10 @@ services:
         bind:
           create_host_path: false
       - ./ops-state:/ops
+      - /root/killerwave-mail/api-management.json:/run/killerwave-mail/management.json:ro
+    networks:
+      default:
+      mail:
     depends_on:
       postgres:
         condition: service_healthy
@@ -88,6 +92,10 @@ services:
       timeout: 3s
       retries: 12
     restart: unless-stopped
+networks:
+  mail:
+    name: killerwave-mail_default
+    external: true
 volumes:
   postgres:
   caddy_data:

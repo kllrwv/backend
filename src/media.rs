@@ -214,13 +214,14 @@ pub async fn attachment(app: &App, field: Field<'_>, legacy_image: bool) -> Resu
         "audio/mpeg" | "audio/mp3" => ("audio", "audio/mpeg", 16 * MIB),
         "audio/mp4" | "audio/x-m4a" => ("audio", "audio/mp4", 16 * MIB),
         "audio/ogg" => ("audio", "audio/ogg", 16 * MIB),
+        "audio/webm" => ("audio", "audio/webm", 16 * MIB),
         "audio/wav" | "audio/x-wav" | "audio/vnd.wave" => ("audio", "audio/wav", 16 * MIB),
         _ => return Err(INVALID_MEDIA),
     };
     let bytes = read(field, limit, INVALID_MEDIA).await?;
     let valid = match mime {
         "video/mp4" | "audio/mp4" => bytes.get(4..8) == Some(b"ftyp"),
-        "video/webm" => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
+        "video/webm" | "audio/webm" => bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         "audio/mpeg" => {
             bytes.starts_with(b"ID3")
                 || bytes
@@ -242,30 +243,50 @@ pub async fn attachment(app: &App, field: Field<'_>, legacy_image: bool) -> Resu
     })
 }
 pub async fn stage(app: &App, upload: &Upload) -> Result<Uuid> {
+    stage_bytes(app, upload.mime, upload.bytes.clone()).await
+}
+pub(crate) async fn stage_bytes(app: &App, mime: &str, bytes: Bytes) -> Result<Uuid> {
     let store = app.0.media.as_ref().ok_or(STORAGE_UNAVAILABLE)?;
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO media_gc VALUES ($1, now() + interval '1 hour')")
         .bind(id)
         .execute(&app.0.db)
         .await?;
-    let response = store
-        .send(
-            Method::PUT,
-            id,
-            Some(upload.mime),
-            None,
-            upload.bytes.clone(),
-        )
-        .await?;
+    let size = bytes.len() as i64;
+    let response = store.send(Method::PUT, id, Some(mime), None, bytes).await?;
     if !response.status().is_success() {
         return Err(STORAGE_UNAVAILABLE);
     }
     sqlx::query("INSERT INTO media_sizes(object_id,bytes) VALUES ($1,$2)")
         .bind(id)
-        .bind(upload.bytes.len() as i64)
+        .bind(size)
         .execute(&app.0.db)
         .await?;
     Ok(id)
+}
+pub(crate) async fn read_private(app: &App, id: Uuid, limit: usize) -> Result<Vec<u8>> {
+    let store = app.0.media.as_ref().ok_or(STORAGE_UNAVAILABLE)?;
+    let mut response = store
+        .send(Method::GET, id, None, None, Bytes::new())
+        .await?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Err(ApiError(StatusCode::NOT_FOUND, "media_missing"));
+    }
+    if response.status() != StatusCode::OK
+        || response
+            .content_length()
+            .is_some_and(|size| size > limit as u64)
+    {
+        return Err(STORAGE_UNAVAILABLE);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| STORAGE_UNAVAILABLE)? {
+        if bytes.len() + chunk.len() > limit {
+            return Err(STORAGE_UNAVAILABLE);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 pub async fn retain(db: &mut PgConnection, id: Uuid) -> Result<()> {
     let deleted = sqlx::query("DELETE FROM media_gc WHERE object_id=$1 AND delete_after > now()")
@@ -378,6 +399,7 @@ pub async fn measure(app: App) {
             "WITH files AS (
                 SELECT object_id FROM post_media UNION SELECT avatar_object_id FROM accounts WHERE avatar_object_id IS NOT NULL
                 UNION SELECT banner_object_id FROM accounts WHERE banner_object_id IS NOT NULL
+                UNION SELECT attachment_object_id FROM direct_messages WHERE attachment_object_id IS NOT NULL
              ) SELECT object_id FROM files WHERE ($1::uuid IS NULL OR object_id>$1)
                AND NOT EXISTS (SELECT 1 FROM media_sizes s WHERE s.object_id=files.object_id)
              ORDER BY object_id LIMIT 20"

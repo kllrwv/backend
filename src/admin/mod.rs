@@ -3,6 +3,7 @@ mod aliases;
 mod audit;
 mod audit_message;
 mod moderation;
+mod mailboxes;
 mod ops;
 use crate::{ApiError, App, Result, auth, profile};
 pub(crate) use audit::deliver_audit;
@@ -115,9 +116,11 @@ pub struct Actor {
     name: String,
     owner: bool,
     permissions: Vec<String>,
+    mailboxes_create: bool,
 }
 impl Actor {
     pub fn allows(&self, permission: &str) -> bool {
+        if permission == crate::mailbox::PERMISSION { return self.mailboxes_create; }
         self.owner || self.permissions.iter().any(|v| v == permission)
     }
     fn require(&self, permission: &str) -> Result<()> {
@@ -130,7 +133,8 @@ impl Actor {
 }
 async fn current_role(db: &mut PgConnection, id: Uuid) -> Result<Actor> {
     sqlx::query_as(
-        "SELECT a.id,coalesce(a.username,a.id::text) AS name,r.owner,r.permissions
+        "SELECT a.id,coalesce(a.username,a.id::text) AS name,r.owner,r.permissions,
+           EXISTS(SELECT 1 FROM mailbox_managers m WHERE m.account_id=a.id) AS mailboxes_create
          FROM admin_roles r JOIN accounts a ON a.id=r.account_id
          WHERE r.account_id=$1 AND a.deleted_at IS NULL AND NOT a.review_account
            AND (r.owner OR cardinality(r.permissions)>0)",
@@ -290,6 +294,7 @@ pub fn routes() -> Router<App> {
         )
         .route("/api/admin/roles", get(accounts::roles))
         .route("/api/admin/accounts/{id}/usernames", get(aliases::list).post(aliases::edit))
+        .route("/api/admin/accounts/{id}/mailboxes", get(mailboxes::list).post(mailboxes::create))
         .route("/api/admin/roles/{id}", post(accounts::assign))
         .route("/api/admin/reports", get(moderation::queue))
         .route("/api/admin/reports/{id}/review", post(moderation::review))
