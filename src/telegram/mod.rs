@@ -991,6 +991,14 @@ pub(crate) mod tests {
                 get("feed", &session).send().await.unwrap().status(),
                 StatusCode::FORBIDDEN
             );
+            let style = json!({"color":"#abcdef","end":"#55aaff","glow":true});
+            post("profile", &session)
+                .multipart(form().text("name_style", style.to_string()))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
             let saved = post("profile", &session)
                 .multipart(form())
                 .send()
@@ -1005,6 +1013,25 @@ pub(crate) mod tests {
             assert_eq!(saved["display_name"], "имя");
             assert_eq!(saved["bio"], "hello!");
             assert_eq!(saved["has_avatar"], false);
+            for expected in [style, json!({})] {
+                let view = get("profiles/me", &session)
+                    .send()
+                    .await
+                    .unwrap()
+                    .json::<Value>()
+                    .await
+                    .unwrap();
+                assert_eq!(view["name_style"], expected);
+                if expected != json!({}) {
+                    post("profile", &session)
+                        .multipart(form().text("name_style", "{}"))
+                        .send()
+                        .await
+                        .unwrap()
+                        .error_for_status()
+                        .unwrap();
+                }
+            }
             assert_eq!(
                 get("profile/avatar", &session)
                     .send()

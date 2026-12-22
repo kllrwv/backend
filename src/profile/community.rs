@@ -20,6 +20,7 @@ pub struct View {
     id: Uuid,
     username: String,
     name: String,
+    name_style: Value,
     bio: String,
     avatar: bool,
     verified: bool,
@@ -45,7 +46,7 @@ pub async fn view(
     let target_id = Uuid::parse_str(&handle).ok();
     let handle = handle.strip_prefix('@').unwrap_or(&handle).to_lowercase();
     let view = sqlx::query_as(
-        "SELECT a.id, a.username, a.display_name AS name, a.bio,
+        "SELECT a.id, a.username, a.display_name AS name, a.name_style, a.bio,
           NOT a.avatar_hidden AND (a.avatar IS NOT NULL OR a.avatar_object_id IS NOT NULL) AS avatar,
           a.verified,a.deleted_at IS NOT NULL AS deleted, CASE WHEN NOT a.banner_hidden THEN a.banner_object_id END AS banner,
           ARRAY(SELECT h.username FROM account_usernames h WHERE h.account_id=a.id AND h.slot>0 AND h.enabled AND a.deleted_at IS NULL ORDER BY h.slot) AS aliases,
@@ -82,6 +83,7 @@ struct Connection {
     id: Uuid,
     username: String,
     name: String,
+    name_style: Value,
     avatar: bool,
     verified: bool,
     mine: bool,

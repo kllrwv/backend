@@ -68,7 +68,7 @@ page AS (
 SELECT ARRAY(
     SELECT jsonb_build_object(
         'id', p.id, 'deleted',post_removed(p.id),'can_moderate',admin_can($1,'content.moderate'),'body', p.body, 'created_at', extract(epoch FROM p.created_at)::bigint,
-        'author', jsonb_build_object('id', a.id, 'name', a.display_name, 'username', a.username, 'verified',a.verified, 'avatar', NOT a.avatar_hidden AND (a.avatar IS NOT NULL OR a.avatar_object_id IS NOT NULL)),
+        'author', jsonb_build_object('id', a.id, 'name', a.display_name, 'name_style', a.name_style, 'username', a.username, 'verified',a.verified, 'avatar', NOT a.avatar_hidden AND (a.avatar IS NOT NULL OR a.avatar_object_id IS NOT NULL)),
         'image', EXISTS (SELECT 1 FROM post_images WHERE post_id = p.id),
         'media', moderated_attachments(p.id,$1), 'poll', CASE WHEN admin_can($1,'content.moderate') OR NOT EXISTS(SELECT 1 FROM polls WHERE post_id=p.id AND deleted_at IS NOT NULL) THEN poll_view(p.id,$1) END,
         'poll_deleted',admin_can($1,'content.moderate') AND EXISTS(SELECT 1 FROM polls WHERE post_id=p.id AND deleted_at IS NOT NULL),
@@ -80,7 +80,7 @@ SELECT ARRAY(
             'id', original.id, 'body', original.body,
             'image', EXISTS (SELECT 1 FROM post_images WHERE post_id = original.id),
             'media', moderated_attachments(original.id,$1), 'poll', CASE WHEN NOT EXISTS(SELECT 1 FROM polls WHERE post_id=original.id AND deleted_at IS NOT NULL) THEN poll_view(original.id,$1) END,
-            'author', jsonb_build_object('id', oa.id, 'name', oa.display_name, 'username', oa.username, 'verified',oa.verified, 'avatar', NOT oa.avatar_hidden AND (oa.avatar IS NOT NULL OR oa.avatar_object_id IS NOT NULL))
+            'author', jsonb_build_object('id', oa.id, 'name', oa.display_name, 'name_style', oa.name_style, 'username', oa.username, 'verified',oa.verified, 'avatar', NOT oa.avatar_hidden AND (oa.avatar IS NOT NULL OR oa.avatar_object_id IS NOT NULL))
         ) END
     )
     FROM page p JOIN accounts a ON a.id = p.author_id

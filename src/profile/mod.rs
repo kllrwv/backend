@@ -64,6 +64,7 @@ pub async fn save(
 ) -> Result<Json<Profile>> {
     let profile = required(&app, &jar).await?;
     let mut name = None;
+    let mut name_style = None;
     let mut username = None;
     let mut bio = None;
     let mut avatar = None;
@@ -71,6 +72,10 @@ pub async fn save(
     while let Some(part) = fields.next_field().await.map_err(|_| INVALID)? {
         match part.name() {
             Some("name") if name.is_none() => name = Some(part.text().await.map_err(|_| INVALID)?),
+            Some("name_style") if name_style.is_none() => {
+                let raw = part.text().await.map_err(|_| INVALID)?;
+                name_style = Some(parse_name_style(&raw).ok_or(INVALID)?);
+            }
             Some("username") if username.is_none() => {
                 username = Some(part.text().await.map_err(|_| INVALID)?)
             }
@@ -121,7 +126,7 @@ pub async fn save(
         media::retain(&mut tx, id).await?;
     }
     let updated = sqlx::query_as(
-        "UPDATE accounts SET display_name=$2, username=$3, bio=$4,
+        "UPDATE accounts SET display_name=$2, username=$3, bio=$4, name_style=COALESCE($7,name_style),
           avatar=CASE WHEN $5::uuid IS NULL AND NOT $6 THEN avatar ELSE NULL END,
           avatar_object_id=CASE WHEN $6 THEN NULL ELSE COALESCE($5,avatar_object_id) END,
           avatar_hidden=CASE WHEN $5 IS NOT NULL OR $6 THEN false ELSE avatar_hidden END
@@ -134,6 +139,7 @@ pub async fn save(
     .bind(bio.to_lowercase())
     .bind(avatar_id)
     .bind(remove_avatar)
+    .bind(name_style)
     .fetch_one(&mut *tx)
     .await
     .map_err(|error| match error.as_database_error() {
@@ -220,4 +226,46 @@ pub(crate) async fn completed(app: &App, jar: &CookieJar) -> Result<Profile> {
         return Err(ApiError(StatusCode::FORBIDDEN, "profile_required"));
     }
     Ok(profile)
+}
+fn parse_name_style(raw: &str) -> Option<serde_json::Value> {
+    if raw.len() > 128 {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let fields = value.as_object()?;
+    if !fields.is_empty() && !fields.contains_key("color") {
+        return None;
+    }
+    for (key, item) in fields {
+        match key.as_str() {
+            "color" | "end" => {
+                let hex = item.as_str()?.strip_prefix('#')?;
+                if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+            }
+            "glow" if item.is_boolean() => {}
+            _ => return None,
+        }
+    }
+    Some(value)
+}
+#[test]
+fn name_style_accepts_only_colors_and_glow() {
+    for raw in [
+        r#"{}"#,
+        r##"{"color":"#ff00aa"}"##,
+        r##"{"color":"#ABC123","end":"#00ffee","glow":true}"##,
+    ] {
+        assert!(parse_name_style(raw).is_some());
+    }
+    for raw in [
+        r#"null"#,
+        r#"{"color":"url(x)"}"#,
+        r##"{"end":"#123456"}"##,
+        r##"{"color":"#abcdef","glow":1}"##,
+        r##"{"color":"#abcdef","css":""}"##,
+    ] {
+        assert!(parse_name_style(raw).is_none());
+    }
 }

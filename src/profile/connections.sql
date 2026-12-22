@@ -1,7 +1,7 @@
 SELECT coalesce((
     SELECT jsonb_agg(to_jsonb(entry) ORDER BY entry.followers DESC, entry.id DESC)
     FROM (
-        SELECT a.id, a.username, a.display_name AS name, a.verified, a.id = $2 AS mine,
+        SELECT a.id, a.username, a.display_name AS name, a.name_style, a.verified, a.id = $2 AS mine,
                NOT a.avatar_hidden AND (a.avatar IS NOT NULL OR a.avatar_object_id IS NOT NULL) AS avatar,
                EXISTS (SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = a.id) AS followed,
                popularity.followers

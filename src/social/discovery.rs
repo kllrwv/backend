@@ -22,6 +22,7 @@ struct Person {
     username: String,
     matched_username: Option<String>,
     name: String,
+    name_style: serde_json::Value,
     avatar: bool,
     verified: bool,
     deleted: bool,
@@ -61,7 +62,7 @@ pub async fn search(
         Vec::new()
     } else {
         sqlx::query_as(
-            "SELECT a.id, a.username, nullif(matched.username,a.username) AS matched_username, display_name AS name,
+            "SELECT a.id, a.username, nullif(matched.username,a.username) AS matched_username, display_name AS name, a.name_style,
                     NOT avatar_hidden AND (avatar IS NOT NULL OR avatar_object_id IS NOT NULL) AS avatar, id = $2 AS mine,
                     verified, deleted_at IS NOT NULL AS deleted,
                     EXISTS(SELECT 1 FROM follows WHERE follower_id = $2 AND followed_id = a.id) AS followed

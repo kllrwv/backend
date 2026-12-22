@@ -517,6 +517,24 @@
         "recoveryFileName": "killerwave-recovery-codes.txt"
       },
       "profiles": {
+        "nameStyle": {
+          "title": "оформление имени",
+          "normal": "обычный",
+          "solid": "цвет",
+          "gradient": "градиент",
+          "start": "начало",
+          "end": "конец",
+          "custom": "свой цвет",
+          "glow": "мягкое свечение",
+          "presets": [
+            "лёд",
+            "мята",
+            "закат",
+            "малина",
+            "сирень",
+            "сияние"
+          ]
+        },
         "profile": "профиль",
         "notifications": "уведомления",
         "push": {
@@ -1678,6 +1696,24 @@
         "recoveryFileName": "killerwave-recovery-codes.txt"
       },
       "profiles": {
+        "nameStyle": {
+          "title": "name style",
+          "normal": "default",
+          "solid": "color",
+          "gradient": "gradient",
+          "start": "start",
+          "end": "end",
+          "custom": "custom color",
+          "glow": "soft glow",
+          "presets": [
+            "ice",
+            "mint",
+            "sunset",
+            "raspberry",
+            "lilac",
+            "aurora"
+          ]
+        },
         "profile": "profile",
         "notifications": "notifications",
         "push": {
