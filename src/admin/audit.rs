@@ -311,7 +311,7 @@ pub async fn undo(
         }
         Undo::Environment { before, after } => {
             actor.require("ops.env.write")?;
-            ops::queue_env_undo(&app, &mut tx, before.clone(), after.clone()).await?;
+            ops::queue_env_undo(&app, &mut tx, &actor, before.clone(), after.clone()).await?;
         }
         Undo::Alias(change) => aliases::restore(&mut tx, &actor, change).await?,
     }

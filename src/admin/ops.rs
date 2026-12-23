@@ -1,5 +1,5 @@
 use super::{
-    CONFLICT, DENIED,
+    Actor, CONFLICT, DENIED,
     audit::{self, Undo},
     mutate, panel_actor,
 };
@@ -32,7 +32,11 @@ const ENV_KEYS: &[&str] = &[
     "S3_SECRET_ACCESS_KEY",
     "S3_SESSION_TOKEN",
 ];
+const SMTP_ROUTE_KEYS: &[&str] = &["SMTP_HOST", "SMTP_PORT", "SMTP_MODE"];
 const SERVICES: &[&str] = &["all", "gateway", "web", "admin", "api", "postgres"];
+fn can_write_environment_key(key: &str, owner: bool) -> bool {
+    ENV_KEYS.contains(&key) && (owner || !SMTP_ROUTE_KEYS.contains(&key))
+}
 fn state(app: &App) -> Option<Value> {
     let path = app.0.admin.ops_dir.as_ref()?.join("state.json");
     let bytes = std::fs::read(path).ok()?;
@@ -58,9 +62,11 @@ pub async fn status(State(app): State<App>, jar: CookieJar) -> Result<Json<Value
     } else {
         (Value::Null, Value::Null, Value::Null)
     };
-    let env=can_env.then(|| ENV_KEYS.iter().map(|key| {
-        json!({"key":key,"set":host.as_ref().and_then(|state| state["env"][key].as_str()).is_some_and(|v|!v.is_empty())})
-    }).collect::<Vec<_>>());
+    let env=can_env.then(|| {
+        ENV_KEYS.iter().filter(|key| can_write_environment_key(key, actor.owner)).map(|key| {
+            json!({"key":key,"set":host.as_ref().and_then(|state| state["env"][key].as_str()).is_some_and(|v|!v.is_empty())})
+        }).collect::<Vec<_>>()
+    });
     let jobs:Vec<Value>=sqlx::query_scalar(
         "SELECT jsonb_build_object('id',id,'at',extract(epoch FROM created_at)::bigint,'dispatched',dispatched_at IS NOT NULL)
          FROM admin_ops_jobs ORDER BY created_at DESC LIMIT 10",
@@ -169,7 +175,7 @@ pub async fn environment(
 ) -> Result<Json<Uuid>> {
     let actor = panel_actor(&app, &jar, Some("ops.env.write")).await?;
     let (mut tx, actor) = mutate(&app.0.db, &actor, "ops.env.write").await?;
-    if !ENV_KEYS.contains(&input.key.as_str())
+    if !can_write_environment_key(&input.key, actor.owner)
         || input.value.len() > 4096
         || input.value.contains(['\r', '\n', '\0'])
     {
@@ -203,9 +209,19 @@ pub async fn environment(
 pub async fn queue_env_undo(
     app: &App,
     db: &mut PgConnection,
+    actor: &Actor,
     before: Value,
     after: Value,
 ) -> Result<()> {
+    if before
+        .as_object()
+        .ok_or(INVALID)?
+        .keys()
+        .chain(after.as_object().ok_or(INVALID)?.keys())
+        .any(|key| !can_write_environment_key(key, actor.owner))
+    {
+        return Err(DENIED);
+    }
     let host = state(app).ok_or(UNAVAILABLE)?;
     for (k, v) in after.as_object().ok_or(INVALID)? {
         if host["env"][k] != *v {
@@ -220,6 +236,7 @@ pub async fn queue_env_undo(
     .await?;
     Ok(())
 }
+
 async fn queue(app: &App, db: &mut PgConnection, payload: Value) -> Result<Uuid> {
     let id = Uuid::new_v4();
     let payload = app.0.contacts.seal_admin_event(id, &payload.to_string())?;
@@ -269,5 +286,29 @@ pub async fn dispatch(app: App) {
                 .execute(&app.0.db)
                 .await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smtp_routes_require_owner() {
+        for key in SMTP_ROUTE_KEYS {
+            assert!(!can_write_environment_key(key, false));
+            assert!(can_write_environment_key(key, true));
+        }
+    }
+
+    #[test]
+    fn scoped_writers_keep_non_route_keys() {
+        for key in ENV_KEYS {
+            if !SMTP_ROUTE_KEYS.contains(key) {
+                assert!(can_write_environment_key(key, false));
+            }
+            assert!(can_write_environment_key(key, true));
+        }
+        assert!(!can_write_environment_key("UNKNOWN", true));
     }
 }
