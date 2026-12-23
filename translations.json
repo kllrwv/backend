@@ -1,6 +1,60 @@
 {
   "ru": {
     "site": {
+      "groups": {
+        "approval": "вступление по заявкам",
+        "request": "подать заявку",
+        "cancelRequest": "отозвать заявку",
+        "requests": "заявки",
+        "approve": "принять",
+        "decline": "отклонить",
+        "waiting": "заявка отправлена. чат откроется, когда админ её примет.",
+        "resetRequests": "текущие заявки будут отменены.",
+        "new": "новая группа",
+        "create": "создать группу",
+        "edit": "изменить группу",
+        "name": "название группы",
+        "about": "описание",
+        "private": "закрытая",
+        "public": "публичная",
+        "privateHint": "группа скрыта из поиска. вступить можно по ссылке или с помощью админа.",
+        "publicHint": "вступить можно только по ссылке. группа скрыта из поиска.",
+        "historyHint": "после вступления видна вся история переписки.",
+        "join": "вступить в группу",
+        "info": "о группе",
+        "members": "участники",
+        "owner": "владелец",
+        "member": "участник",
+        "admin": "админ",
+        "banned": "исключённые",
+        "link": "скопировать ссылку",
+        "copied": "ссылка скопирована",
+        "rotate": "отозвать ссылку",
+        "rotateHint": "старая ссылка перестанет работать. вместо неё появится новая.",
+        "mute": "выключить уведомления",
+        "unmute": "включить уведомления",
+        "add": "добавить участника",
+        "added": "участник добавлен",
+        "inviteHint": "если человек запретил добавление, отправь ему ссылку.",
+        "manage": "управление",
+        "leave": "выйти из группы",
+        "leaveHint": "чтобы вернуться, понадобится снова вступить в группу.",
+        "delete": "удалить группу",
+        "deleteHint": "группа и вся переписка будут удалены у всех. отменить это нельзя.",
+        "promote": "назначить админом",
+        "demote": "снять права админа",
+        "transfer": "передать владение",
+        "transferHint": "этот участник получит полный контроль над группой. ты останешься админом.",
+        "ban": "исключить",
+        "banHint": "участник потеряет доступ и не сможет вернуться, пока его не разблокируют.",
+        "unban": "разблокировать",
+        "all": "удалить у всех",
+        "start": "пригласи участников или напиши первое сообщение",
+        "changing": "старая ссылка перестанет работать.",
+        "approvalHint": "подать заявку можно только по ссылке. группа скрыта из поиска.",
+        "photo": "фото группы",
+        "address": "адрес"
+      },
       "chat": {
         "title": "чаты",
         "write": "написать",
@@ -68,7 +122,25 @@
         "playback": "не удалось воспроизвести",
         "item": "сообщение"
       },
-      "mail": {"title": "почта killerwave", "pick": "выбери почтовый ящик", "pickHint": "откроется входящая почта выбранного адреса.", "webmail": "назад в веб-почту", "emptyPick": "к этому аккаунту killerwave ещё не привязан почтовый ящик.", "back": "вернуться в killerwave", "empty": "на этот аккаунт пока не выданы почтовые ящики", "open": "открыть веб-почту", "clients": "подключить почтовый клиент", "clientHint": "добавь аккаунт с imap вручную и используй отдельный пароль приложения.", "login": "логин", "device": "название устройства", "create": "создать пароль приложения", "once": "скопируй пароль: он показывается один раз", "hide": "скрыть", "revoke": "отозвать", "confirmRevoke": "отозвать пароль этого приложения?"},
+      "mail": {
+        "title": "почта killerwave",
+        "pick": "выбери почтовый ящик",
+        "pickHint": "откроется входящая почта выбранного адреса.",
+        "webmail": "назад в веб-почту",
+        "emptyPick": "к этому аккаунту killerwave ещё не привязан почтовый ящик.",
+        "back": "вернуться в killerwave",
+        "empty": "на этот аккаунт пока не выданы почтовые ящики",
+        "open": "открыть веб-почту",
+        "clients": "подключить почтовый клиент",
+        "clientHint": "добавь аккаунт с imap вручную и используй отдельный пароль приложения.",
+        "login": "логин",
+        "device": "название устройства",
+        "create": "создать пароль приложения",
+        "once": "скопируй пароль: он показывается один раз",
+        "hide": "скрыть",
+        "revoke": "отозвать",
+        "confirmRevoke": "отозвать пароль этого приложения?"
+      },
       "brand": "killerwave",
       "description": "социальная сеть killerwave",
       "welcome": {
@@ -86,7 +158,7 @@
         "navigation": "документы и поддержка",
         "back": "на главную",
         "support": "поддержка",
-        "updated": "редакция от 23 ноября 2026 г.",
+        "updated": "редакция от 23 декабря 2026 г.",
         "contents": "содержание",
         "privacy": {
           "title": "политика конфиденциальности",
@@ -106,7 +178,7 @@
                 "состав данных зависит от того, какими функциями вы пользуетесь."
               ],
               "items": [
-                "аккаунт и вход. при регистрации мы используем вашу почту и номер телефона. мы также храним идентификатор привязанного аккаунта telegram и сведения о включённых способах защиты.",
+                "аккаунт и вход. при регистрации мы сохраняем вашу почту и идентификатор аккаунта telegram. номер телефона сохраняем, только если вы решите его привязать. мы также храним сведения о включённых способах защиты.",
                 "профиль и публикации. имя, юзернейм, аватар, обложка, описание, посты, комментарии и загруженные файлы.",
                 "действия в сервисе. подписки, реакции, просмотры постов, жалобы, настройки приватности и уведомлений.",
                 "сессии и поддержка. сведения о браузере или устройстве, время входа и последней активности, сообщения и вложения, которые вы передаёте поддержке."
@@ -191,7 +263,7 @@
               "id": "account",
               "title": "регистрация и безопасность аккаунта",
               "paragraphs": [
-                "для публикаций и реакций нужен аккаунт. при регистрации указывайте свою почту и номер телефона. держите пароль, коды подтверждения и коды восстановления при себе.",
+                "для публикаций и реакций нужен аккаунт. при регистрации используйте свою почту и свой аккаунт telegram. номер телефона можно добавить по желанию. держите пароль, коды подтверждения и коды восстановления при себе.",
                 "если увидели незнакомую сессию, завершите её в настройках безопасности и обратитесь в поддержку. там же можно сообщить о потере доступа к аккаунту."
               ]
             },
@@ -274,7 +346,7 @@
       "botLogin": "войти через бота",
       "botRegister": "подтвердить через бота",
       "botLoginHint": "открой бота и введи этот код.",
-      "botRegistrationHint": "открой бота, введи код и поделись своим номером.",
+      "botRegistrationHint": "открой бота и отправь ему этот код, чтобы привязать telegram.",
       "login": "вход",
       "register": "регистрация",
       "loginLabel": "юзернейм или почта",
@@ -294,8 +366,8 @@
       "home": "вернуться на главную",
       "pairing": "привязка telegram",
       "telegramIdentity": "подтвердить в telegram",
-      "telegramIdentityHint": "подтверди аккаунт в окне telegram. затем бот попросит поделиться номером.",
-      "pairingHint": "открой бота и поделись своим номером через кнопку в чате.",
+      "telegramIdentityHint": "подтверди свой аккаунт в окне telegram. номер телефона можно добавить позже в настройках безопасности.",
+      "pairingHint": "заверши привязку в telegram и вернись сюда.",
       "openBot": "открыть telegram",
       "wait": "ждём подтверждения в telegram",
       "profile": "настрой профиль",
@@ -335,7 +407,7 @@
         "bot_unavailable": "telegram пока недоступен. попробуй позже.",
         "telegram_cancelled": "вход через telegram отменён.",
         "telegram_failed": "telegram не подтвердил вход. попробуй ещё раз.",
-        "conflict": "эта почта, telegram или номер уже привязаны. попробуй войти.",
+        "conflict": "эта почта или аккаунт telegram уже используются. попробуй войти.",
         "unlinked": "к этому telegram ещё не привязан аккаунт. сначала зарегистрируйся.",
         "name_invalid": "введи имя длиной от 1 до 80 символов.",
         "username_invalid": "нужно 3–54 символа: латиница, русский алфавит, цифры, - и _.",
@@ -359,6 +431,12 @@
         "poll_invalid": "введи вопрос и от 2 до 6 разных вариантов",
         "poll_missing": "опрос недоступен",
         "poll_closed": "этот опрос уже завершён",
+        "group_address": "от 3 до 32 символов. используй латинские буквы, цифры, дефис или нижнее подчёркивание. начни с буквы или цифры.",
+        "group_taken": "этот адрес уже занят. выбери другой.",
+        "group_missing": "группа недоступна или ссылка устарела",
+        "group_denied": "нет доступа. проверь права или ссылку на группу",
+        "group_privacy": "добавить не получилось. отправь человеку ссылку, чтобы он мог вступить сам.",
+        "group_full": "в группе уже 200 участников",
         "profile_unavailable": "профиль недоступен",
         "wall_unavailable": "писать на этой стене нельзя",
         "contact_unavailable": "эта почта или номер уже используются или были заблокированы для повторного использования",
@@ -517,6 +595,9 @@
         "recoveryFileName": "killerwave-recovery-codes.txt"
       },
       "profiles": {
+        "groupAccess": "кто может добавлять тебя в группы",
+        "groupFollowing": "мои подписки",
+        "groupHint": "по ссылке ты всегда решаешь сам, вступать или нет.",
         "nameStyle": {
           "title": "оформление имени",
           "normal": "обычный",
@@ -550,10 +631,22 @@
           "test": "прислать тестовый пуш",
           "testQueued": "тестовый пуш поставлен в очередь.",
           "kinds": {
-            "activity": { "title": "события в аккаунте", "hint": "подписки на тебя, лайки, комментарии, записи на стене и упоминания по настройкам ниже." },
-            "following": { "title": "новые посты из подписок", "hint": "когда кто-то, на кого ты подписан, публикует пост." },
-            "recommendations": { "title": "интересные посты", "hint": "по подпискам и тому, что тебе понравилось. не чаще раза в два дня." },
-            "reminders": { "title": "напоминания вернуться", "hint": "если тебя не было от четырёх дней. не чаще раза в неделю." }
+            "activity": {
+              "title": "события в аккаунте",
+              "hint": "подписки на тебя, лайки, комментарии, записи на стене и упоминания по настройкам ниже."
+            },
+            "following": {
+              "title": "новые посты из подписок",
+              "hint": "когда кто-то, на кого ты подписан, публикует пост."
+            },
+            "recommendations": {
+              "title": "интересные посты",
+              "hint": "по подпискам и тому, что тебе понравилось. не чаще раза в два дня."
+            },
+            "reminders": {
+              "title": "напоминания вернуться",
+              "hint": "если тебя не было от четырёх дней. не чаще раза в неделю."
+            }
           }
         },
         "wallPosts": "посты",
@@ -565,10 +658,21 @@
         "followers": "подписчики",
         "following": "подписки",
         "connectionCounts": {
-          "followers": { "one": "подписчик", "few": "подписчика", "other": "подписчиков" },
-          "following": { "one": "подписка", "few": "подписки", "other": "подписок" }
+          "followers": {
+            "one": "подписчик",
+            "few": "подписчика",
+            "other": "подписчиков"
+          },
+          "following": {
+            "one": "подписка",
+            "few": "подписки",
+            "other": "подписок"
+          }
         },
-        "connectionEmpty": { "followers": "подписчиков пока нет", "following": "подписок пока нет" },
+        "connectionEmpty": {
+          "followers": "подписчиков пока нет",
+          "following": "подписок пока нет"
+        },
         "aliases": "дополнительные юзы",
         "aliasesAlso": "а также",
         "aliasesHint": "эти юзернеймы выдаёт админ. выключенный юз скрывается из профиля и перестаёт работать, пока ты его снова не включишь.",
@@ -618,7 +722,10 @@
         "contactNotLinked": "не привязано",
         "email": "почта",
         "password": "пароль",
-        "changePhone": "сменить телефон",
+        "changePhone": "сменить номер",
+        "linkPhone": "привязать номер",
+        "linkPhoneHint": "номер может пригодиться, чтобы подтвердить, что аккаунт принадлежит тебе. введи пароль, затем подтверди номер в telegram.",
+        "waitLinkPhone": "открой бота с привязанного аккаунта telegram и нажми «поделиться номером».",
         "changeEmail": "сменить почту",
         "changePassword": "сменить пароль",
         "currentPassword": "текущий пароль",
@@ -629,7 +736,7 @@
         "emailCode": "код из письма",
         "confirm": "подтвердить",
         "openTelegram": "открыть telegram",
-        "waitPhone": "поделись новым номером в боте, привязанном к аккаунту",
+        "waitPhone": "открой бота с привязанного аккаунта telegram и поделись новым номером.",
         "retireContact": "после смены прежние данные нельзя будет использовать повторно",
         "sessions": "активные сессии",
         "currentSession": "это устройство",
@@ -804,7 +911,11 @@
           "attachment": "вложение",
           "avatar": "аватар",
           "banner": "баннер",
-          "poll": "опрос"
+          "poll": "опрос",
+          "group": "группа",
+          "group_message": "сообщение в группе",
+          "direct_message": "личное сообщение",
+          "direct_chat": "личный чат"
         },
         "reasons": {
           "spam": "спам",
@@ -834,7 +945,13 @@
           "ops.env.write": "редактировать переменные окружения",
           "ops.restart": "перезапускать сервисы",
           "audit.read": "видеть журнал",
-          "audit.undo": "отменять действия"
+          "audit.undo": "отменять действия",
+          "chats.review": "рассматривать жалобы на чаты и сообщения",
+          "chats.moderate": "удалять сообщения при рассмотрении жалоб",
+          "chats.manage": "изменять и удалять группы",
+          "chats.read": "просматривать список групп",
+          "chats.badge": "выдавать галочки группам",
+          "chats.aliases": "управлять адресами групп"
         },
         "actions": {
           "review_account_create": "создание тестового аккаунта",
@@ -856,7 +973,11 @@
           "remove": "удаление объекта",
           "undo": "отмена действия",
           "restart": "перезапуск сервисов",
-          "env": "изменение переменной окружения"
+          "env": "изменение переменной окружения",
+          "group_edit": "изменение группы",
+          "group_alias_add": "выдача адреса группе",
+          "group_alias_remove": "отзыв адреса группы",
+          "group_badge": "галочка группы"
         },
         "auditDetails": {
           "previous_username": "прежний юзернейм",
@@ -868,7 +989,9 @@
           "kind": "тип объекта",
           "remove": "удаление объекта",
           "service": "сервис",
-          "key": "переменная"
+          "key": "переменная",
+          "address": "адрес",
+          "verified": "галочка"
         },
         "serviceLabels": {
           "gateway": "https и маршрутизация",
@@ -908,29 +1031,96 @@
         "reportedContent": "материал жалобы",
         "journalEmpty": "пока нет важных действий",
         "issued": "передано в telegram",
-        "eventTime": "когда"
+        "eventTime": "когда",
+        "chats": "чаты",
+        "directory": "группы",
+        "chatSearch": "группа, адрес, владелец",
+        "openGroup": "к группе",
+        "directContext": "жалоба на личный чат. история переписки скрыта.",
+        "chatAliases": "дополнительные адреса",
+        "chatPrivate": "ссылки работают только у публичных групп",
+        "chatRemoval": "группа и сообщения станут недоступны. действие можно отменить в журнале в течение 30 дней.",
+        "chatAliasRemove": "отозвать адрес?",
+        "chatReportHint": "модератор увидит только это сообщение и его вложение.",
+        "directReportHint": "история переписки останется скрытой. чтобы показать модератору конкретное сообщение, отправь жалобу через меню этого сообщения.",
+        "chatReports": "жалобы на чаты",
+        "chatMessages": "сообщений",
+        "chatLinks": "адреса",
+        "chatSelected": "выбери группу",
+        "reportGroup": "пожаловаться на группу",
+        "reportDirect": "пожаловаться на чат",
+        "chatUnavailable": "содержимое удалено",
+        "sharedPost": "прикреплённый пост"
       }
     },
     "webPush": {
       "events": {
-        "message": {"title": "новое сообщение", "body": "от {name}"},
-        "follow": { "title": "новый подписчик", "body": "на тебя подписался аккаунт {name}" },
-        "wall": { "title": "пост на твоей стене", "body": "{name} оставил(а) запись на твоей стене" },
-        "like": { "title": "новый лайк", "body": "{name} поставил(а) лайк твоей записи" },
-        "reply": { "title": "новый ответ", "body": "{name} ответил(а) на твою запись" },
-        "mention": { "title": "тебя упомянули", "body": "{name} упомянул(а) тебя в публикации" },
-        "profile_mention": { "title": "упоминание в профиле", "body": "{name} упомянул(а) тебя в описании профиля" },
-        "following": { "title": "новый пост из подписок", "body": "{name} опубликовал(а) пост" },
-        "recommendations": { "title": "пост для тебя", "body": "публикация от {name}" },
-        "test": { "title": "тестовое уведомление", "body": "веб-пуши killerwave работают на этом устройстве" }
+        "message": {
+          "title": "новое сообщение",
+          "body": "от {name}"
+        },
+        "follow": {
+          "title": "новый подписчик",
+          "body": "на тебя подписался аккаунт {name}"
+        },
+        "wall": {
+          "title": "пост на твоей стене",
+          "body": "{name} оставил(а) запись на твоей стене"
+        },
+        "like": {
+          "title": "новый лайк",
+          "body": "{name} поставил(а) лайк твоей записи"
+        },
+        "reply": {
+          "title": "новый ответ",
+          "body": "{name} ответил(а) на твою запись"
+        },
+        "mention": {
+          "title": "тебя упомянули",
+          "body": "{name} упомянул(а) тебя в публикации"
+        },
+        "profile_mention": {
+          "title": "упоминание в профиле",
+          "body": "{name} упомянул(а) тебя в описании профиля"
+        },
+        "following": {
+          "title": "новый пост из подписок",
+          "body": "{name} опубликовал(а) пост"
+        },
+        "recommendations": {
+          "title": "пост для тебя",
+          "body": "публикация от {name}"
+        },
+        "test": {
+          "title": "тестовое уведомление",
+          "body": "веб-пуши killerwave работают на этом устройстве"
+        }
       },
       "reminders": [
-        { "title": "заглянешь в killerwave?", "body": "лента и подписки на месте, когда захочешь вернуться" },
-        { "title": "минутка для ленты", "body": "открой killerwave, если хочется почитать" },
-        { "title": "давно не виделись", "body": "загляни в killerwave, когда будет удобно" },
-        { "title": "мы тут", "body": "можно открыть ленту или поделиться чем-то своим" },
-        { "title": "что у тебя нового?", "body": "заходи в killerwave, если есть чем поделиться" },
-        { "title": "пауза на чтение", "body": "если хочется, полистай посты из подписок" }
+        {
+          "title": "заглянешь в killerwave?",
+          "body": "лента и подписки на месте, когда захочешь вернуться"
+        },
+        {
+          "title": "минутка для ленты",
+          "body": "открой killerwave, если хочется почитать"
+        },
+        {
+          "title": "давно не виделись",
+          "body": "загляни в killerwave, когда будет удобно"
+        },
+        {
+          "title": "мы тут",
+          "body": "можно открыть ленту или поделиться чем-то своим"
+        },
+        {
+          "title": "что у тебя нового?",
+          "body": "заходи в killerwave, если есть чем поделиться"
+        },
+        {
+          "title": "пауза на чтение",
+          "body": "если хочется, полистай посты из подписок"
+        }
       ]
     },
     "email": {
@@ -945,19 +1135,19 @@
       "codePrompt": "введи шестизначный код с сайта.",
       "codeWrong": "код не подошёл. попробуй снова.",
       "codeLocked": "слишком много попыток. начни заново на сайте.",
-      "phonePrompt": "поделись своим номером кнопкой ниже, чтобы создать аккаунт.",
+      "phonePrompt": "чтобы привязать номер к аккаунту killerwave, нажми кнопку ниже и поделись своим контактом.",
       "phoneButton": "поделиться номером",
-      "conflict": "почта, telegram или номер уже привязаны. вернись на сайт и войди.",
+      "conflict": "почта или аккаунт telegram уже используются. вернись на сайт и войди.",
       "unlinked": "аккаунт не найден. сначала зарегистрируйся.",
       "success": "готово. возвращайся в браузер.",
-      "phoneChanged": "номер изменён.",
+      "phoneChanged": "номер подтверждён и привязан к аккаунту.",
       "supportPrompt": "привет! с чем возникла проблема? опиши её здесь. сообщения увидит команда поддержки killerwave. не присылай пароли и коды входа.",
       "supportUnavailable": "поддержка сейчас недоступна. попробуй позже.",
       "supportReply": "ответ от поддержки:",
       "languageSaved": "язык бота сохранён.",
       "phoneChangePrompt": "чтобы изменить номер в аккаунте, нажми кнопку ниже и поделись своим новым номером.",
-      "phoneChangeInvalidLink": "ссылка недействительна. начни смену номера заново в настройках безопасности.",
-      "phoneChangeUnavailable": "этот номер недоступен. начни смену номера заново в настройках безопасности.",
+      "phoneChangeInvalidLink": "ссылка недействительна. запроси новую в настройках безопасности.",
+      "phoneChangeUnavailable": "этот номер недоступен. попробуй другой в настройках безопасности.",
       "admin": {
         "topicFallback": "telegram",
         "supportDeliveryFailed": "не удалось доставить ответ пользователю.",
@@ -1040,7 +1230,11 @@
             "remove": "удаление объекта",
             "undo": "отмена действия",
             "restart": "перезапуск сервисов",
-            "env": "изменение переменной окружения"
+            "env": "изменение переменной окружения",
+            "group_edit": "изменение группы",
+            "group_alias_add": "выдача адреса группе",
+            "group_alias_remove": "отзыв адреса группы",
+            "group_badge": "галочка группы"
           },
           "details": {
             "count": "количество",
@@ -1079,7 +1273,10 @@
             "reason": "причина жалобы",
             "session": "id сессии",
             "session_count": "завершено сессий",
-            "recovery_count": "удалено кодов восстановления"
+            "recovery_count": "удалено кодов восстановления",
+            "name": "название",
+            "description": "описание",
+            "address": "адрес"
           },
           "values": {
             "account": "аккаунт",
@@ -1111,7 +1308,11 @@
             "empty": "пусто",
             "accepted": "жалоба принята",
             "dismissed": "жалоба отклонена",
-            "pending": "жалоба возвращена на рассмотрение"
+            "pending": "жалоба возвращена на рассмотрение",
+            "group": "группа",
+            "group_message": "сообщение в группе",
+            "direct_message": "личное сообщение",
+            "direct_chat": "личный чат"
           },
           "messages": {
             "timezone": "мск",
@@ -1172,7 +1373,13 @@
             "ops.env.write": "редактировать переменные окружения",
             "ops.restart": "перезапускать сервисы",
             "audit.read": "видеть журнал",
-            "audit.undo": "отменять действия"
+            "audit.undo": "отменять действия",
+            "chats.review": "рассматривать жалобы на чаты и сообщения",
+            "chats.moderate": "удалять сообщения при рассмотрении жалоб",
+            "chats.manage": "изменять и удалять группы",
+            "chats.read": "просматривать список групп",
+            "chats.badge": "выдавать галочки группам",
+            "chats.aliases": "управлять адресами групп"
           }
         }
       }
@@ -1180,6 +1387,60 @@
   },
   "en": {
     "site": {
+      "groups": {
+        "approval": "require approval to join",
+        "request": "request to join",
+        "cancelRequest": "cancel request",
+        "requests": "join requests",
+        "approve": "approve",
+        "decline": "decline",
+        "waiting": "request sent. the chat will open when an admin approves it.",
+        "resetRequests": "pending requests will be cancelled.",
+        "new": "new group",
+        "create": "create group",
+        "edit": "edit group",
+        "name": "group name",
+        "about": "description",
+        "private": "private",
+        "public": "public",
+        "privateHint": "hidden from search. join by invite link or through an admin.",
+        "publicHint": "join by link only. the group is hidden from search.",
+        "historyHint": "new members can see the full message history.",
+        "join": "join group",
+        "info": "group info",
+        "members": "members",
+        "owner": "owner",
+        "member": "member",
+        "admin": "admin",
+        "banned": "removed members",
+        "link": "copy link",
+        "copied": "link copied",
+        "rotate": "revoke link",
+        "rotateHint": "the old link will stop working and a new one will be created.",
+        "mute": "mute notifications",
+        "unmute": "unmute notifications",
+        "add": "add member",
+        "added": "member added",
+        "inviteHint": "if someone restricts direct adds, send them an invite link.",
+        "manage": "manage",
+        "leave": "leave group",
+        "leaveHint": "you’ll need to rejoin to see the chat again.",
+        "delete": "delete group",
+        "deleteHint": "the group and all its messages will be deleted for everyone. this cannot be undone.",
+        "promote": "make admin",
+        "demote": "remove admin rights",
+        "transfer": "transfer ownership",
+        "transferHint": "this person will have full control. you’ll stay an admin.",
+        "ban": "remove member",
+        "banHint": "this person won’t be able to rejoin until unblocked.",
+        "unban": "unblock",
+        "all": "delete for everyone",
+        "start": "invite people or send the first message",
+        "changing": "the old link will stop working.",
+        "approvalHint": "request to join by link only. the group is hidden from search.",
+        "photo": "group photo",
+        "address": "address"
+      },
       "chat": {
         "title": "chats",
         "write": "message",
@@ -1247,7 +1508,25 @@
         "playback": "playback failed",
         "item": "message"
       },
-      "mail": {"title": "killerwave mail", "pick": "choose a mailbox", "pickHint": "open the inbox for the address you choose.", "webmail": "back to webmail", "emptyPick": "this killerwave account has no assigned mailboxes yet.", "back": "back to killerwave", "empty": "this account has no mailboxes yet", "open": "open webmail", "clients": "connect a mail app", "clientHint": "add an imap account manually and use a separate app password.", "login": "username", "device": "device name", "create": "create app password", "once": "copy this password: it is shown once", "hide": "hide", "revoke": "revoke", "confirmRevoke": "revoke this app password?"},
+      "mail": {
+        "title": "killerwave mail",
+        "pick": "choose a mailbox",
+        "pickHint": "open the inbox for the address you choose.",
+        "webmail": "back to webmail",
+        "emptyPick": "this killerwave account has no assigned mailboxes yet.",
+        "back": "back to killerwave",
+        "empty": "this account has no mailboxes yet",
+        "open": "open webmail",
+        "clients": "connect a mail app",
+        "clientHint": "add an imap account manually and use a separate app password.",
+        "login": "username",
+        "device": "device name",
+        "create": "create app password",
+        "once": "copy this password: it is shown once",
+        "hide": "hide",
+        "revoke": "revoke",
+        "confirmRevoke": "revoke this app password?"
+      },
       "brand": "killerwave",
       "description": "killerwave social network",
       "welcome": {
@@ -1265,7 +1544,7 @@
         "navigation": "documents and support",
         "back": "back to home",
         "support": "support",
-        "updated": "updated november 23, 2026",
+        "updated": "updated december 23, 2026",
         "contents": "contents",
         "privacy": {
           "title": "privacy policy",
@@ -1285,7 +1564,7 @@
                 "the data we use depends on the features you choose."
               ],
               "items": [
-                "account and sign-in. we use your email address and phone number when you sign up. we also store the id of your linked telegram account and information about the security methods you enable.",
+                "account and sign-in. when you sign up, we store your email address and telegram account id. we only store your phone number if you choose to link it. we also store information about the security methods you enable.",
                 "profile and posts. display name, username, avatar, banner, bio, posts, comments, and uploaded files.",
                 "activity. follows, reactions, post views, reports, and privacy and notification settings.",
                 "sessions and support. browser or device information, sign-in and last active times, and messages and attachments you send to support."
@@ -1370,7 +1649,7 @@
               "id": "account",
               "title": "registration and account security",
               "paragraphs": [
-                "you need an account to post and react. use your own email address and phone number when signing up. keep your password, verification codes, and recovery codes to yourself.",
+                "you need an account to post and react. use your own email address and telegram account when signing up. adding a phone number is optional. keep your password, verification codes, and recovery codes to yourself.",
                 "if you spot an unfamiliar session, end it in security settings and contact support. you can also use support if you lose access to your account."
               ]
             },
@@ -1453,7 +1732,7 @@
       "botLogin": "sign in with the bot",
       "botRegister": "confirm with the bot",
       "botLoginHint": "open the bot and enter this code.",
-      "botRegistrationHint": "open the bot, enter the code, and share your phone number.",
+      "botRegistrationHint": "open the bot and send this code to link your telegram account.",
       "login": "sign in",
       "register": "sign up",
       "loginLabel": "username or email",
@@ -1473,8 +1752,8 @@
       "home": "back to start",
       "pairing": "connect telegram",
       "telegramIdentity": "confirm in telegram",
-      "telegramIdentityHint": "confirm your telegram account in the popup. then the bot will ask for your phone number.",
-      "pairingHint": "open the bot and use the button in the chat to share your phone number.",
+      "telegramIdentityHint": "confirm your account in the telegram window. you can add a phone number later in security settings.",
+      "pairingHint": "finish linking your telegram account and return here.",
       "openBot": "open telegram",
       "wait": "waiting for confirmation in telegram",
       "profile": "set up your profile",
@@ -1514,7 +1793,7 @@
         "bot_unavailable": "telegram is temporarily unavailable. try again later.",
         "telegram_cancelled": "telegram sign-in was cancelled.",
         "telegram_failed": "telegram couldn’t confirm the sign-in. try again.",
-        "conflict": "that email, telegram account or number is already linked. sign in to continue.",
+        "conflict": "that email or telegram account is already linked. sign in to continue.",
         "unlinked": "there’s no account linked to this telegram. sign up first.",
         "name_invalid": "enter a name with 1–80 characters.",
         "username_invalid": "use 3–54 characters: latin or russian letters, digits, - and _.",
@@ -1538,6 +1817,12 @@
         "poll_invalid": "enter a question and 2 to 6 distinct options",
         "poll_missing": "poll unavailable",
         "poll_closed": "this poll has closed",
+        "group_address": "use 3 to 32 letters (a-z), digits, hyphens or underscores. start with a letter or digit.",
+        "group_taken": "this address is taken. choose another one.",
+        "group_missing": "group unavailable or link expired",
+        "group_denied": "access denied. check your permissions or invite link",
+        "group_privacy": "couldn’t add this person. send an invite link so they can choose to join.",
+        "group_full": "this group already has 200 members",
         "profile_unavailable": "profile unavailable",
         "wall_unavailable": "you cannot post on this wall",
         "contact_unavailable": "this email or phone number is in use or cannot be reused",
@@ -1696,6 +1981,9 @@
         "recoveryFileName": "killerwave-recovery-codes.txt"
       },
       "profiles": {
+        "groupAccess": "who can add you to groups",
+        "groupFollowing": "people i follow",
+        "groupHint": "you decide whether to join when someone sends a link.",
         "nameStyle": {
           "title": "name style",
           "normal": "default",
@@ -1729,10 +2017,22 @@
           "test": "send a test notification",
           "testQueued": "test notification queued.",
           "kinds": {
-            "activity": { "title": "account activity", "hint": "followers, likes, replies, wall posts, and mentions based on the settings below." },
-            "following": { "title": "new posts from people you follow", "hint": "when someone you follow publishes a post." },
-            "recommendations": { "title": "posts you might like", "hint": "based on your follows and likes. at most once every two days." },
-            "reminders": { "title": "reminders to come back", "hint": "after at least four days away. at most once a week." }
+            "activity": {
+              "title": "account activity",
+              "hint": "followers, likes, replies, wall posts, and mentions based on the settings below."
+            },
+            "following": {
+              "title": "new posts from people you follow",
+              "hint": "when someone you follow publishes a post."
+            },
+            "recommendations": {
+              "title": "posts you might like",
+              "hint": "based on your follows and likes. at most once every two days."
+            },
+            "reminders": {
+              "title": "reminders to come back",
+              "hint": "after at least four days away. at most once a week."
+            }
           }
         },
         "wallPosts": "posts",
@@ -1744,10 +2044,21 @@
         "followers": "followers",
         "following": "following",
         "connectionCounts": {
-          "followers": { "one": "follower", "few": "followers", "other": "followers" },
-          "following": { "one": "following", "few": "following", "other": "following" }
+          "followers": {
+            "one": "follower",
+            "few": "followers",
+            "other": "followers"
+          },
+          "following": {
+            "one": "following",
+            "few": "following",
+            "other": "following"
+          }
         },
-        "connectionEmpty": { "followers": "no followers yet", "following": "no accounts followed yet" },
+        "connectionEmpty": {
+          "followers": "no followers yet",
+          "following": "no accounts followed yet"
+        },
         "aliases": "additional usernames",
         "aliasesAlso": "as well as",
         "aliasesHint": "admins assign these usernames. turning one off hides it from your profile and stops it working until you turn it back on.",
@@ -1797,7 +2108,10 @@
         "contactNotLinked": "unlinked",
         "email": "email",
         "password": "password",
-        "changePhone": "change phone",
+        "changePhone": "change number",
+        "linkPhone": "link number",
+        "linkPhoneHint": "your number may help prove the account is yours. enter your password, then confirm your number in telegram.",
+        "waitLinkPhone": "open the bot from your linked telegram account and share your own contact using the button.",
         "changeEmail": "change email",
         "changePassword": "change password",
         "currentPassword": "current password",
@@ -1808,7 +2122,7 @@
         "emailCode": "email code",
         "confirm": "confirm",
         "openTelegram": "open telegram",
-        "waitPhone": "share your new number in the bot using your linked telegram account",
+        "waitPhone": "open the bot from your linked telegram account and share your new number.",
         "retireContact": "the previous contact cannot be reused after the change",
         "sessions": "active sessions",
         "currentSession": "this device",
@@ -1983,7 +2297,11 @@
           "attachment": "attachment",
           "avatar": "avatar",
           "banner": "banner",
-          "poll": "poll"
+          "poll": "poll",
+          "group": "group",
+          "group_message": "group message",
+          "direct_message": "direct message",
+          "direct_chat": "direct chat"
         },
         "reasons": {
           "spam": "spam",
@@ -2013,7 +2331,13 @@
           "ops.env.write": "edit environment",
           "ops.restart": "restart services",
           "audit.read": "view audit log",
-          "audit.undo": "undo actions"
+          "audit.undo": "undo actions",
+          "chats.review": "review chats and reported messages",
+          "chats.moderate": "remove reported messages",
+          "chats.manage": "edit and remove groups",
+          "chats.read": "view group directory",
+          "chats.badge": "verify groups",
+          "chats.aliases": "manage group aliases"
         },
         "actions": {
           "review_account_create": "review account created",
@@ -2035,7 +2359,11 @@
           "remove": "remove content",
           "undo": "undo action",
           "restart": "restart services",
-          "env": "edit environment"
+          "env": "edit environment",
+          "group_edit": "edit group",
+          "group_alias_add": "add group address",
+          "group_alias_remove": "remove group address",
+          "group_badge": "group verification"
         },
         "auditDetails": {
           "previous_username": "previous username",
@@ -2047,7 +2375,9 @@
           "kind": "content type",
           "remove": "remove content",
           "service": "service",
-          "key": "variable"
+          "key": "variable",
+          "address": "address",
+          "verified": "verified"
         },
         "serviceLabels": {
           "gateway": "https and routing",
@@ -2087,29 +2417,96 @@
         "reportedContent": "reported content",
         "journalEmpty": "no administrative changes yet",
         "issued": "delivered to telegram",
-        "eventTime": "time"
+        "eventTime": "time",
+        "chats": "chats",
+        "directory": "groups",
+        "chatSearch": "group, address or owner",
+        "openGroup": "view group",
+        "directContext": "direct chat report. conversation history is private.",
+        "chatAliases": "additional addresses",
+        "chatPrivate": "only public groups can be opened by link",
+        "chatRemoval": "the group and messages will be hidden. you can undo this in the log for 30 days.",
+        "chatAliasRemove": "remove address?",
+        "chatReportHint": "moderators will see only this message and its attachment.",
+        "directReportHint": "the conversation stays private. to share a specific message with a moderator, report it from the message menu.",
+        "chatReports": "chat reports",
+        "chatMessages": "messages",
+        "chatLinks": "addresses",
+        "chatSelected": "select a group",
+        "reportGroup": "report group",
+        "reportDirect": "report chat",
+        "chatUnavailable": "content removed",
+        "sharedPost": "shared post"
       }
     },
     "webPush": {
       "events": {
-        "message": {"title": "new message", "body": "from {name}"},
-        "follow": { "title": "new follower", "body": "{name} followed you" },
-        "wall": { "title": "post on your wall", "body": "{name} posted on your wall" },
-        "like": { "title": "new like", "body": "{name} liked your post" },
-        "reply": { "title": "new reply", "body": "{name} replied to your post" },
-        "mention": { "title": "you were mentioned", "body": "{name} mentioned you in a post" },
-        "profile_mention": { "title": "profile mention", "body": "{name} mentioned you in their bio" },
-        "following": { "title": "new post from someone you follow", "body": "{name} published a post" },
-        "recommendations": { "title": "a post you might like", "body": "a post from {name}" },
-        "test": { "title": "test notification", "body": "killerwave web push is working on this device" }
+        "message": {
+          "title": "new message",
+          "body": "from {name}"
+        },
+        "follow": {
+          "title": "new follower",
+          "body": "{name} followed you"
+        },
+        "wall": {
+          "title": "post on your wall",
+          "body": "{name} posted on your wall"
+        },
+        "like": {
+          "title": "new like",
+          "body": "{name} liked your post"
+        },
+        "reply": {
+          "title": "new reply",
+          "body": "{name} replied to your post"
+        },
+        "mention": {
+          "title": "you were mentioned",
+          "body": "{name} mentioned you in a post"
+        },
+        "profile_mention": {
+          "title": "profile mention",
+          "body": "{name} mentioned you in their bio"
+        },
+        "following": {
+          "title": "new post from someone you follow",
+          "body": "{name} published a post"
+        },
+        "recommendations": {
+          "title": "a post you might like",
+          "body": "a post from {name}"
+        },
+        "test": {
+          "title": "test notification",
+          "body": "killerwave web push is working on this device"
+        }
       },
       "reminders": [
-        { "title": "feel like visiting killerwave?", "body": "your feed and follows are here whenever you feel like coming back" },
-        { "title": "a moment for your feed", "body": "open killerwave if you feel like reading" },
-        { "title": "it’s been a while", "body": "drop by killerwave whenever it suits you" },
-        { "title": "we’re here", "body": "open your feed or share something of your own" },
-        { "title": "what’s new with you?", "body": "drop by killerwave if you have something to share" },
-        { "title": "a reading break", "body": "browse posts from people you follow if you’re in the mood" }
+        {
+          "title": "feel like visiting killerwave?",
+          "body": "your feed and follows are here whenever you feel like coming back"
+        },
+        {
+          "title": "a moment for your feed",
+          "body": "open killerwave if you feel like reading"
+        },
+        {
+          "title": "it’s been a while",
+          "body": "drop by killerwave whenever it suits you"
+        },
+        {
+          "title": "we’re here",
+          "body": "open your feed or share something of your own"
+        },
+        {
+          "title": "what’s new with you?",
+          "body": "drop by killerwave if you have something to share"
+        },
+        {
+          "title": "a reading break",
+          "body": "browse posts from people you follow if you’re in the mood"
+        }
       ]
     },
     "email": {
@@ -2124,19 +2521,19 @@
       "codePrompt": "enter the six-digit code from the killerwave tab.",
       "codeWrong": "that code didn’t match. try again.",
       "codeLocked": "too many attempts. start again on the site.",
-      "phonePrompt": "use the button below to share your own number and create your account.",
+      "phonePrompt": "tap the button below to share your own contact and link your phone number to killerwave.",
       "phoneButton": "share phone number",
-      "conflict": "that email, telegram account or number is already linked. return to the site to sign in.",
+      "conflict": "that email or telegram account is already linked. return to the site to sign in.",
       "unlinked": "no linked account. sign up first.",
       "success": "all set. return to your killerwave tab.",
-      "phoneChanged": "phone number changed.",
+      "phoneChanged": "your phone number is verified and linked to your account.",
       "supportPrompt": "hi! what went wrong? tell us here. the killerwave support team will see your messages. keep passwords and sign-in codes private.",
       "supportUnavailable": "support is unavailable right now. try again later.",
       "supportReply": "reply from support:",
       "languageSaved": "bot language saved.",
       "phoneChangePrompt": "to change the phone number on your account, use the button below to share your new number.",
-      "phoneChangeInvalidLink": "this link is invalid. restart the phone number change in security settings.",
-      "phoneChangeUnavailable": "this number is unavailable. restart the phone number change in security settings."
+      "phoneChangeInvalidLink": "this link is invalid. request a new one in security settings.",
+      "phoneChangeUnavailable": "this number is unavailable. try another one in security settings."
     }
   }
 }

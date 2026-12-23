@@ -1,3 +1,4 @@
+mod cache;
 use crate::{
     ApiError, App, Result,
     auth::{RATE, UNAVAILABLE},
@@ -17,6 +18,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
+pub(crate) use cache::MediaCache;
 use reqwest::{Client, Url};
 use sqlx::{PgConnection, PgPool};
 use std::{
@@ -303,9 +305,11 @@ pub async fn retain(db: &mut PgConnection, id: Uuid) -> Result<()> {
 }
 pub async fn serve(app: &App, id: Uuid, mime: &str, headers: &HeaderMap) -> Result<Response> {
     let store = app.0.media.as_ref().ok_or(STORAGE_UNAVAILABLE)?;
-    let range = headers
-        .get(header::RANGE)
-        .and_then(|range| range.to_str().ok());
+    let cache = MediaCache::object(id);
+    if let Some(hit) = cache.revalidate(headers) {
+        return Ok(hit);
+    }
+    let range = cache.range(headers);
     let response = store
         .send(Method::GET, id, None, range, Bytes::new())
         .await?;
@@ -332,17 +336,23 @@ pub async fn serve(app: &App, id: Uuid, mime: &str, headers: &HeaderMap) -> Resu
     } else {
         Body::from_stream(response.bytes_stream())
     };
-    result.body(body).map_err(|_| STORAGE_UNAVAILABLE)
+    Ok(cache.apply(result.body(body).map_err(|_| STORAGE_UNAVAILABLE)?))
 }
-pub fn legacy_image(data: Vec<u8>) -> Response {
-    (
-        [
-            (header::CONTENT_TYPE.as_str(), IMAGE_MIME),
-            ("cross-origin-resource-policy", "same-origin"),
-        ],
-        data,
+pub fn legacy_image(data: Vec<u8>, headers: &HeaderMap) -> Response {
+    let cache = MediaCache::bytes(&data);
+    if let Some(hit) = cache.revalidate(headers) {
+        return hit;
+    }
+    cache.apply(
+        (
+            [
+                (header::CONTENT_TYPE.as_str(), IMAGE_MIME),
+                ("cross-origin-resource-policy", "same-origin"),
+            ],
+            data,
+        )
+            .into_response(),
     )
-        .into_response()
 }
 pub(crate) async fn purge_expired(db: &PgPool) -> Result<()> {
     let mut tx = db.begin().await?;
@@ -350,6 +360,9 @@ pub(crate) async fn purge_expired(db: &PgPool) -> Result<()> {
         .execute(&mut *tx)
         .await?;
     for query in [
+        "DELETE FROM direct_messages WHERE id IN (SELECT id FROM direct_messages WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 100)",
+        "DELETE FROM group_messages WHERE id IN (SELECT id FROM group_messages WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 100)",
+        "DELETE FROM chat_groups WHERE id IN (SELECT id FROM chat_groups WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 10)",
         "DELETE FROM accounts WHERE id IN (SELECT id FROM accounts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 10)",
         "DELETE FROM posts WHERE id IN (SELECT id FROM posts WHERE purge_after<=now() AND deleted_at IS NOT NULL ORDER BY purge_after LIMIT 100)",
         "DELETE FROM post_media WHERE (post_id,position) IN (SELECT post_id,position FROM post_media WHERE deleted_at<=now()-interval '30 days' ORDER BY deleted_at LIMIT 100)",
@@ -388,7 +401,7 @@ async fn collect_due(store: &Store, db: &PgPool) -> Result<()> {
             break;
         };
         let referenced: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1)"
+            "SELECT EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1 UNION ALL SELECT 1 FROM group_messages WHERE attachment_object_id=$1 UNION ALL SELECT 1 FROM group_avatars WHERE attachment_object_id=$1)"
         ).bind(id).fetch_one(&mut *tx).await?;
         if referenced {
             sqlx::query("DELETE FROM media_gc WHERE object_id=$1")
@@ -431,6 +444,8 @@ pub async fn measure(app: App) {
                 SELECT object_id FROM post_media UNION SELECT avatar_object_id FROM accounts WHERE avatar_object_id IS NOT NULL
                 UNION SELECT banner_object_id FROM accounts WHERE banner_object_id IS NOT NULL
                 UNION SELECT attachment_object_id FROM direct_messages WHERE attachment_object_id IS NOT NULL
+           UNION SELECT attachment_object_id FROM group_messages WHERE attachment_object_id IS NOT NULL
+           UNION SELECT attachment_object_id FROM group_avatars WHERE attachment_object_id IS NOT NULL
              ) SELECT object_id FROM files WHERE ($1::uuid IS NULL OR object_id>$1)
                AND NOT EXISTS (SELECT 1 FROM media_sizes s WHERE s.object_id=files.object_id)
              ORDER BY object_id LIMIT 20"
@@ -452,7 +467,7 @@ pub async fn measure(app: App) {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.parse::<i64>().ok())
             {
-                let _ = sqlx::query("INSERT INTO media_sizes(object_id,bytes) SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1) ON CONFLICT DO NOTHING")
+                let _ = sqlx::query("INSERT INTO media_sizes(object_id,bytes) SELECT $1,$2 WHERE EXISTS(SELECT 1 FROM post_media WHERE object_id=$1 UNION ALL SELECT 1 FROM accounts WHERE avatar_object_id=$1 OR banner_object_id=$1 UNION ALL SELECT 1 FROM direct_messages WHERE attachment_object_id=$1 UNION ALL SELECT 1 FROM group_messages WHERE attachment_object_id=$1 UNION ALL SELECT 1 FROM group_avatars WHERE attachment_object_id=$1) ON CONFLICT DO NOTHING")
                     .bind(id).bind(bytes).execute(&app.0.db).await;
             }
         }

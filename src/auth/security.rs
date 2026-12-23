@@ -385,31 +385,39 @@ pub async fn cancel_change(
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
-pub async fn open_phone(app: &App, sender: i64, token: &str) -> Result<bool> {
-    let updated = sqlx::query(
+pub enum PhonePurpose {
+    Link,
+    Change,
+}
+impl PhonePurpose {
+    fn from_linked(linked: bool) -> Self {
+        if linked { Self::Change } else { Self::Link }
+    }
+}
+pub async fn open_phone(app: &App, sender: i64, token: &str) -> Result<Option<PhonePurpose>> {
+    let linked = sqlx::query_scalar(
         "UPDATE account_changes c SET bot_opened=true FROM accounts a, sessions s
          WHERE c.account_id=a.id AND a.telegram_id=$1 AND a.deleted_at IS NULL AND c.bot_digest=$2 AND c.kind='phone'
-          AND c.result IS NULL AND c.expires_at>now() AND c.session_id=s.id AND s.expires_at>now()",
+          AND c.result IS NULL AND c.expires_at>now() AND c.session_id=s.id AND s.expires_at>now()
+          RETURNING c.previous IS NOT NULL",
     )
     .bind(sender)
     .bind(auth::digest(token))
-    .execute(&app.0.db)
-    .await?
-    .rows_affected();
-    Ok(updated == 1)
+    .fetch_optional(&app.0.db)
+    .await?;
+    Ok(linked.map(PhonePurpose::from_linked))
 }
-pub async fn phone_change_pending(app: &App, sender: i64) -> Result<bool> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(
-            SELECT 1 FROM account_changes c JOIN accounts a ON a.id=c.account_id
-            JOIN sessions s ON s.id=c.session_id
-            WHERE a.telegram_id=$1 AND a.deleted_at IS NULL AND c.kind='phone' AND c.bot_opened AND c.result IS NULL
-                AND c.expires_at>now() AND s.expires_at>now()
-        )",
+pub async fn phone_change_pending(app: &App, sender: i64) -> Result<Option<PhonePurpose>> {
+    let linked=sqlx::query_scalar(
+        "SELECT c.previous IS NOT NULL FROM account_changes c JOIN accounts a ON a.id=c.account_id
+         JOIN sessions s ON s.id=c.session_id
+         WHERE a.telegram_id=$1 AND a.deleted_at IS NULL AND c.kind='phone' AND c.bot_opened AND c.result IS NULL
+           AND c.expires_at>now() AND s.expires_at>now()",
     )
     .bind(sender)
-    .fetch_one(&app.0.db)
-    .await?)
+    .fetch_optional(&app.0.db)
+    .await?;
+    Ok(linked.map(PhonePurpose::from_linked))
 }
 pub async fn confirm_phone(app: &App, sender: i64, phone: &str) -> Result<Option<bool>> {
     let mut tx = app.0.db.begin().await?;
@@ -431,11 +439,11 @@ pub async fn confirm_phone(app: &App, sender: i64, phone: &str) -> Result<Option
     contact_lock(&mut tx).await?;
     let changed = sqlx::query(
         "UPDATE accounts SET phone_key=$2,phone_tail_ciphertext=$3,phone_ciphertext=$5
-         WHERE id=$1 AND phone_key IS NOT DISTINCT FROM $4 AND (
+         WHERE id=$1 AND telegram_id=$6 AND deleted_at IS NULL AND phone_key IS NOT DISTINCT FROM $4 AND (
              ($2=$4 AND phone_ciphertext IS NULL) OR
              ($2 IS DISTINCT FROM $4 AND NOT contact_retired('phone',$2) AND NOT EXISTS(SELECT 1 FROM accounts WHERE phone_key=$2))
          )",
-    ).bind(account).bind(new_key).bind(tail).bind(previous).bind(encrypted)
+    ).bind(account).bind(new_key).bind(tail).bind(previous).bind(encrypted).bind(sender)
         .execute(&mut *tx).await?.rows_affected() == 1;
     sqlx::query(
         "UPDATE account_changes SET result=$2,bot_digest=NULL,bot_opened=false WHERE id=$1",

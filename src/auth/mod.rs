@@ -608,20 +608,53 @@ pub(crate) async fn confirm_telegram_registration(
     if digest(ticket) != registration {
         return Err(EXPIRED);
     }
-    let link = key(app, "telegram link", ticket);
-    let flow: FlowInfo = sqlx::query_as(
-        "UPDATE auth_flows SET telegram_sender=$2, telegram_key=$3, paired=false, telegram_code=NULL,
-           telegram_language_selected=false, telegram_attempts=0
-         WHERE id=$1 AND kind='register' AND stage='telegram' AND expires_at>now()
-         RETURNING kind, stage, email_lookup, email_ciphertext, true AS bot_ready, false AS bot_needs_code",
+    let mut tx = app.0.db.begin().await?;
+    let created = finish_registration(&mut tx, registration, telegram_id).await?;
+    tx.commit().await?;
+    Ok(FlowView {
+        kind: "register".into(),
+        stage: if created { "ready" } else { "conflict" }.into(),
+        email: None,
+        bot_url: None,
+        bot_code: None,
+    })
+}
+pub(crate) async fn finish_registration(
+    db: &mut sqlx::PgConnection,
+    registration: &str,
+    telegram_id: i64,
+) -> Result<bool> {
+    let pending = sqlx::query("SELECT id FROM auth_flows WHERE id=$1 AND kind='register'
+        AND stage='telegram' AND expires_at>now() AND email_lookup IS NOT NULL AND password_hash IS NOT NULL FOR UPDATE")
+        .bind(registration).fetch_optional(&mut *db).await?;
+    if pending.is_none() {
+        return Err(EXPIRED);
+    }
+    let account: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO accounts(id,email_lookup,email_ciphertext,password_hash,telegram_id)
+         SELECT $2,email_lookup,email_ciphertext,password_hash,$3 FROM auth_flows WHERE id=$1
+         ON CONFLICT DO NOTHING RETURNING id",
     )
     .bind(registration)
+    .bind(Uuid::new_v4())
     .bind(telegram_id)
-    .bind(digest(&link))
-    .fetch_optional(&app.0.db)
-    .await?
-    .ok_or(EXPIRED)?;
-    flow_view(app, ticket, flow)
+    .fetch_optional(&mut *db)
+    .await?;
+    sqlx::query(
+        "UPDATE auth_flows SET stage=$2,account_id=$3,telegram_sender=$4,password_hash=NULL,
+        telegram_key=NULL,telegram_code=NULL,paired=false WHERE id=$1",
+    )
+    .bind(registration)
+    .bind(if account.is_some() {
+        "ready"
+    } else {
+        "conflict"
+    })
+    .bind(account)
+    .bind(telegram_id)
+    .execute(&mut *db)
+    .await?;
+    Ok(account.is_some())
 }
 fn bot_code(app: &App, ticket: &str) -> String {
     let hash = keyed(app, "telegram bot code", ticket);

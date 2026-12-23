@@ -1,4 +1,4 @@
-use super::{Bot, Chat, PhonePurpose, Sender, continue_auth, phone_prompt, support};
+use super::{Bot, Chat, Sender, continue_auth, phone_prompt, support};
 use crate::{App, auth::security};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -79,7 +79,7 @@ pub(super) async fn handle(app: &App, bot: &Bot, callback: Callback) -> anyhow::
         .map_err(|_| anyhow::anyhow!("phone change lookup failed"))?;
     let mut tx = app.0.db.begin().await?;
     save(&mut tx, sender.id, lang).await?;
-    let needs_code: Option<bool> = if changing_phone {
+    let needs_code: Option<bool> = if changing_phone.is_some() {
         None
     } else {
         sqlx::query_scalar(
@@ -107,8 +107,8 @@ pub(super) async fn handle(app: &App, bot: &Bot, callback: Callback) -> anyhow::
     {
         eprintln!("telegram language selection: {error}");
     }
-    if changing_phone {
-        phone_prompt(bot, sender.id, copy, PhonePurpose::Change).await?;
+    if let Some(purpose) = changing_phone {
+        phone_prompt(bot, sender.id, copy, purpose).await?;
     } else if let Some(needs_code) = needs_code {
         continue_auth(bot, sender.id, copy, needs_code).await?;
     }

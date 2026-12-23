@@ -241,10 +241,7 @@ async fn handle_update(app: &App, bot: &Bot, event: Update) -> anyhow::Result<()
 pub(crate) fn remove_keyboard() -> Value {
     json!({ "remove_keyboard": true })
 }
-enum PhonePurpose {
-    Registration,
-    Change,
-}
+use security::PhonePurpose;
 async fn phone_prompt(
     bot: &Bot,
     chat: i64,
@@ -252,7 +249,7 @@ async fn phone_prompt(
     purpose: PhonePurpose,
 ) -> anyhow::Result<()> {
     let text = match purpose {
-        PhonePurpose::Registration => &copy.phone_prompt,
+        PhonePurpose::Link => &copy.phone_prompt,
         PhonePurpose::Change => &copy.phone_change_prompt,
     };
     bot.send(
@@ -274,7 +271,7 @@ async fn continue_auth(
     if needs_code {
         bot.send(chat, &copy.code_prompt, remove_keyboard()).await
     } else {
-        phone_prompt(bot, chat, copy, PhonePurpose::Registration).await
+        bot.send(chat, &copy.invalid_link, remove_keyboard()).await
     }
 }
 #[derive(sqlx::FromRow)]
@@ -352,8 +349,8 @@ async fn handle_private(
             let opened = security::open_phone(app, sender.id, token)
                 .await
                 .map_err(|_| anyhow::anyhow!("phone change link lookup failed"))?;
-            if opened {
-                return phone_prompt(bot, chat, base_copy, PhonePurpose::Change).await;
+            if let Some(purpose) = opened {
+                return phone_prompt(bot, chat, base_copy, purpose).await;
             }
             return bot
                 .send(
@@ -397,11 +394,11 @@ async fn handle_private(
             None => {}
         }
     }
-    if security::phone_change_pending(app, sender.id)
+    if let Some(purpose) = security::phone_change_pending(app, sender.id)
         .await
         .map_err(|_| anyhow::anyhow!("phone change lookup failed"))?
     {
-        return phone_prompt(bot, chat, base_copy, PhonePurpose::Change).await;
+        return phone_prompt(bot, chat, base_copy, purpose).await;
     }
     let languages = &app.0.translations;
     let selected = if input == languages.ru.bot.language_button {
@@ -475,15 +472,21 @@ async fn handle_private(
             return bot.send(chat, &copy.code_wrong, remove_keyboard()).await;
         }
         if flow.kind == "register" {
-            sqlx::query("UPDATE auth_flows SET telegram_code=NULL WHERE id=$1")
-                .bind(&flow.id)
-                .execute(&mut *tx)
+            let created = crate::auth::finish_registration(&mut tx, &flow.id, sender.id)
                 .await
-                .map_err(|_| anyhow::anyhow!("code confirmation failed"))?;
-            tx.commit()
-                .await
-                .map_err(|_| anyhow::anyhow!("code confirmation commit failed"))?;
-            return phone_prompt(bot, chat, copy, PhonePurpose::Registration).await;
+                .map_err(|_| anyhow::anyhow!("registration failed"))?;
+            tx.commit().await?;
+            return bot
+                .send(
+                    chat,
+                    if created {
+                        &copy.success
+                    } else {
+                        &copy.conflict
+                    },
+                    remove_keyboard(),
+                )
+                .await;
         }
         let account: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM accounts WHERE telegram_id=$1 AND deleted_at IS NULL",
@@ -516,61 +519,8 @@ async fn handle_private(
         };
         return bot.send(chat, reply, remove_keyboard()).await;
     }
-    let Some(phone) = message
-        .contact
-        .as_ref()
-        .filter(|contact| contact.user_id == Some(sender.id))
-        .and_then(|contact| phone_number(&contact.phone_number))
-    else {
-        drop(tx);
-        return phone_prompt(bot, chat, copy, PhonePurpose::Registration).await;
-    };
-    let phone_key = app.0.contacts.phone_lookup(&key(app, "phone", &phone));
-    let phone_tail = app
-        .0
-        .contacts
-        .seal_phone_tail(&phone[phone.len() - 4..], &phone_key)
-        .map_err(|_| anyhow::anyhow!("contact encryption failed"))?;
-    let phone_ciphertext = app
-        .0
-        .contacts
-        .seal_phone(&phone, &phone_key)
-        .map_err(|_| anyhow::anyhow!("contact encryption failed"))?;
-    let account: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO accounts(id, email_lookup, email_ciphertext, password_hash, telegram_id, phone_key, phone_tail_ciphertext, phone_ciphertext)
-         SELECT $2, email_lookup, email_ciphertext, password_hash, $3, $4, $5, $6 FROM auth_flows WHERE id=$1
-         ON CONFLICT DO NOTHING RETURNING id",
-    )
-    .bind(&flow.id)
-    .bind(Uuid::new_v4())
-    .bind(sender.id)
-    .bind(phone_key)
-    .bind(phone_tail)
-    .bind(phone_ciphertext)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|_| anyhow::anyhow!("account creation failed"))?;
-    let stage = if account.is_some() {
-        "ready"
-    } else {
-        "conflict"
-    };
-    sqlx::query("UPDATE auth_flows SET stage=$2, account_id=$3, password_hash=NULL WHERE id=$1")
-        .bind(&flow.id)
-        .bind(stage)
-        .bind(account)
-        .execute(&mut *tx)
-        .await
-        .map_err(|_| anyhow::anyhow!("registration update failed"))?;
-    tx.commit()
-        .await
-        .map_err(|_| anyhow::anyhow!("registration commit failed"))?;
-    let reply = if account.is_some() {
-        &copy.success
-    } else {
-        &copy.conflict
-    };
-    bot.send(chat, reply, remove_keyboard()).await
+    drop(tx);
+    bot.send(chat, &copy.invalid_link, remove_keyboard()).await
 }
 fn command_payload<'a>(input: &'a str, expected: &str, bot_name: &str) -> Option<&'a str> {
     let command_end = input.find(char::is_whitespace).unwrap_or(input.len());
@@ -792,7 +742,7 @@ pub(crate) mod tests {
         }
     }
     #[sqlx::test(migrations = "./migrations")]
-    async fn registration_requires_own_unique_contact_and_profile(db: PgPool) {
+    async fn registration_links_telegram_and_phone_is_optional(db: PgPool) {
         let Fixture {
             app,
             bot,
@@ -862,50 +812,27 @@ pub(crate) mod tests {
                     .await
                     .unwrap()
             };
-            let link = confirmed["bot_url"]
-                .as_str()
-                .unwrap()
-                .split("start=")
-                .nth(1)
-                .unwrap();
-            let another_sender = sender + 2000;
             if sender == 1001 {
-                deliver(
-                    &app,
-                    &bot,
-                    another_sender,
-                    json!({"text":format!("/start {link}")}),
-                )
-                .await;
-                deliver(
-                    &app,
-                    &bot,
-                    another_sender,
-                    json!({
-                        "contact":{"user_id":another_sender,"phone_number":"+1 (202) 555-0111"}
-                    }),
-                )
-                .await;
-                assert_eq!(
-                    account_id(&db, another_sender).await,
-                    None,
-                    "forwarded registration link"
+                assert_eq!(confirmed["stage"], "ready");
+                assert!(confirmed["bot_url"].is_null());
+                assert!(confirmed["bot_code"].is_null());
+                let jar = axum_extra::extract::CookieJar::new()
+                    .add(axum_extra::extract::cookie::Cookie::new("kw_flow", ticket));
+                assert!(
+                    crate::auth::confirm_telegram_registration(&app, &jar, &flow_id, 3001)
+                        .await
+                        .is_err()
                 );
-            }
-            deliver(&app, &bot, sender, contact.clone()).await;
-            assert_eq!(
-                account_id(&db, sender).await,
-                None,
-                "contact before opening registration link"
-            );
-            deliver(&app, &bot, sender, json!({"text":format!("/start {link}")})).await;
-            deliver(&app, &bot, sender, contact.clone()).await;
-            assert_eq!(
-                account_id(&db, sender).await,
-                None,
-                "contact before choosing a language"
-            );
-            if sender == 1001 {
+                assert!(account_id(&db, 3001).await.is_none());
+            } else {
+                let link = confirmed["bot_url"]
+                    .as_str()
+                    .unwrap()
+                    .split("start=")
+                    .nth(1)
+                    .unwrap();
+                let code = confirmed["bot_code"].as_str().unwrap();
+                deliver(&app, &bot, sender, json!({"text":format!("/start {link}")})).await;
                 let choose = serde_json::from_value(json!({
                     "update_id":1,"callback_query":{
                         "id":"registration-language","from":{"id":sender,"is_bot":false},
@@ -914,56 +841,70 @@ pub(crate) mod tests {
                 }))
                 .unwrap();
                 handle_update(&app, &bot, choose).await.unwrap();
-            } else {
-                let language = &app.0.translations.en.bot.language_button;
-                deliver(&app, &bot, sender, json!({"text":language})).await;
-            }
-            if let Some(code) = confirmed["bot_code"].as_str() {
                 deliver(&app, &bot, sender, contact.clone()).await;
-                assert_eq!(
-                    account_id(&db, sender).await,
-                    None,
-                    "contact before fallback code"
-                );
+                let wrong = if code == "000000" { "111111" } else { "000000" };
+                deliver(&app, &bot, sender, json!({"text":wrong})).await;
+                assert_eq!(account_id(&db, sender).await, None);
                 deliver(&app, &bot, sender, json!({"text":code})).await;
+                let reply = messages.lock().unwrap().last().unwrap().clone();
+                assert_eq!(reply["text"], app.0.translations.en.bot.success);
+                assert!(reply["reply_markup"]["keyboard"].is_null());
             }
-            deliver(
-                &app,
-                &bot,
-                sender,
-                json!({"contact":{"user_id":1999,"phone_number":"+1 (202) 555-0111"}}),
-            )
-            .await;
-            assert_eq!(
-                account_id(&db, sender).await,
-                None,
-                "somebody else's contact"
-            );
-            deliver(&app, &bot, sender, contact).await;
             let result = post("auth/complete", &flow_cookie).send().await.unwrap();
+            let session = response_cookie(&result, "kw_session");
+            assert_eq!(result.json::<Value>().await.unwrap()["stage"], "ready");
+            assert!(sqlx::query_scalar::<_,bool>("select phone_key is null and phone_ciphertext is null and phone_tail_ciphertext is null from accounts where telegram_id=$1").bind(sender).fetch_one(&db).await.unwrap());
             if sender == 1002 {
-                assert_eq!(result.json::<Value>().await.unwrap()["stage"], "conflict");
+                let attempt = post("profile", &session)
+                    .multipart(
+                        multipart::Form::new()
+                            .text("name", "second")
+                            .text("username", "second")
+                            .text("bio", ""),
+                    )
+                    .send()
+                    .await
+                    .unwrap();
+                attempt.error_for_status().unwrap();
+                let request = post("settings/phone", &session)
+                    .json(&json!({"password":"a local test password"}))
+                    .send()
+                    .await
+                    .unwrap()
+                    .error_for_status()
+                    .unwrap()
+                    .json::<Value>()
+                    .await
+                    .unwrap();
+                let link = request["url"]
+                    .as_str()
+                    .unwrap()
+                    .split("start=")
+                    .nth(1)
+                    .unwrap();
+                deliver(&app, &bot, sender, json!({"text":format!("/start {link}")})).await;
+                deliver(
+                    &app,
+                    &bot,
+                    sender,
+                    json!({"contact":{"user_id":sender,"phone_number":"+1 202 555 0119"}}),
+                )
+                .await;
                 assert_eq!(
-                    account_id(&db, sender).await,
-                    None,
-                    "duplicate normalized number"
+                    messages.lock().unwrap().last().unwrap()["text"],
+                    app.0.translations.en.bot.phone_change_unavailable
+                );
+                assert!(
+                    sqlx::query_scalar::<_, bool>(
+                        "select phone_key is null from accounts where telegram_id=$1"
+                    )
+                    .bind(sender)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap()
                 );
                 continue;
             }
-            assert!(account_id(&db, sender).await.is_some());
-            let (lookup, encrypted): (String, Vec<u8>) = sqlx::query_as(
-                "SELECT phone_key, phone_ciphertext FROM accounts WHERE telegram_id=$1",
-            )
-            .bind(sender)
-            .fetch_one(&db)
-            .await
-            .unwrap();
-            assert_eq!(
-                app.0.contacts.open_phone(&lookup, encrypted).unwrap(),
-                "12025550100"
-            );
-            let session = response_cookie(&result, "kw_session");
-            assert_eq!(result.json::<Value>().await.unwrap()["stage"], "ready");
             assert_eq!(
                 get("feed", &session).send().await.unwrap().status(),
                 StatusCode::FORBIDDEN
@@ -1043,6 +984,66 @@ pub(crate) mod tests {
             assert_eq!(
                 get("feed", &session).send().await.unwrap().status(),
                 StatusCode::OK
+            );
+            let info = get("settings/security", &session)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap();
+            assert_eq!(info["phone_linked"], false);
+            assert_eq!(info["telegram_linked"], true);
+            let first = post("settings/phone", &session)
+                .json(&json!({"password":"a local test password"}))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap();
+            let link = first["url"]
+                .as_str()
+                .unwrap()
+                .split("start=")
+                .nth(1)
+                .unwrap();
+            deliver(&app, &bot, sender, json!({"text":format!("/start {link}")})).await;
+            assert_eq!(
+                messages.lock().unwrap().last().unwrap()["text"],
+                app.0.translations.en.bot.phone_prompt
+            );
+            deliver(
+                &app,
+                &bot,
+                sender,
+                json!({"contact":{"user_id":1999,"phone_number":"+1 202 555 0100"}}),
+            )
+            .await;
+            assert!(
+                sqlx::query_scalar::<_, bool>(
+                    "select phone_key is null from accounts where telegram_id=$1"
+                )
+                .bind(sender)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+            );
+            deliver(&app, &bot, sender, contact).await;
+            let (lookup, encrypted): (String, Vec<u8>) = sqlx::query_as(
+                "SELECT phone_key, phone_ciphertext FROM accounts WHERE telegram_id=$1",
+            )
+            .bind(sender)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+            assert_eq!(
+                app.0.contacts.open_phone(&lookup, encrypted).unwrap(),
+                "12025550100"
             );
             let change = post("settings/phone", &session)
                 .json(&json!({"password":"a local test password"}))

@@ -2,6 +2,7 @@ mod accounts;
 mod aliases;
 mod audit;
 mod audit_message;
+mod chats;
 mod mailboxes;
 mod moderation;
 mod ops;
@@ -35,6 +36,12 @@ pub const PERMISSIONS: &[&str] = &[
     "accounts.lifecycle",
     "content.moderate",
     "reports.review",
+    "chats.review",
+    "chats.moderate",
+    "chats.manage",
+    "chats.read",
+    "chats.badge",
+    "chats.aliases",
     "admins.read",
     "admins.grant",
     "ops.read",
@@ -305,6 +312,9 @@ pub fn routes() -> Router<App> {
             get(mailboxes::list).post(mailboxes::create),
         )
         .route("/api/admin/roles/{id}", post(accounts::assign))
+        .route("/api/admin/chats", get(chats::list))
+        .route("/api/admin/chats/{id}", post(chats::edit))
+        .route("/api/admin/chats/{id}/avatar", get(chats::avatar))
         .route("/api/admin/reports", get(moderation::queue))
         .route("/api/admin/reports/{id}/review", post(moderation::review))
         .route(

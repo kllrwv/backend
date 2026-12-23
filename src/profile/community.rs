@@ -254,13 +254,14 @@ pub struct Preferences {
     wall_access: String,
     like_access: String,
     message_access: String,
+    group_access: String,
     show_online: bool,
     notice_preferences: Value,
 }
 pub async fn preferences(State(app): State<App>, jar: CookieJar) -> Result<Json<Preferences>> {
     let viewer = profile::completed(&app, &jar).await?;
     let value = sqlx::query_as(
-        "SELECT theme,wall_access,like_access,message_access,show_online,notice_preferences FROM accounts WHERE id=$1",
+        "SELECT theme,wall_access,like_access,message_access,group_access,show_online,notice_preferences FROM accounts WHERE id=$1",
     ).bind(viewer.id).fetch_one(&app.0.db).await?;
     Ok(Json(value))
 }
@@ -271,6 +272,7 @@ pub enum Preference {
     WallAccess(String),
     LikeAccess(String),
     MessageAccess(String),
+    GroupAccess(String),
     ShowOnline(bool),
     Notice { kind: String, enabled: bool },
 }
@@ -306,6 +308,17 @@ pub async fn set_preference(
         Preference::Theme(_) => return Err(INVALID),
         Preference::WallAccess(value) => ("wall_access", value),
         Preference::LikeAccess(value) => ("like_access", value),
+        Preference::GroupAccess(value) => {
+            if !matches!(value.as_str(), "everyone" | "following" | "nobody") {
+                return Err(INVALID);
+            }
+            sqlx::query("UPDATE accounts SET group_access=$2 WHERE id=$1")
+                .bind(viewer.id)
+                .bind(value)
+                .execute(&app.0.db)
+                .await?;
+            return Ok(StatusCode::NO_CONTENT);
+        }
         Preference::MessageAccess(value) => ("message_access", value),
     };
     if column != "theme" && !matches!(value.as_str(), "everyone" | "followers" | "nobody") {
@@ -374,7 +387,7 @@ pub async fn notices(
     let viewer = profile::completed(&app, &jar).await?;
     let (unread, latest, sound, chats): (i64, Option<i64>, bool, i64) = sqlx::query_as(
         "SELECT count(n.id),max(n.id),coalesce((a.notice_preferences->>'sound')::boolean,true),
-          (SELECT count(*) FROM direct_messages d JOIN accounts u ON u.id=d.sender WHERE d.recipient=$1 AND NOT d.recipient_hidden AND NOT d.seen AND u.deleted_at IS NULL AND NOT accounts_blocked(d.sender,$1))
+          (SELECT count(*) FROM live_direct_messages d JOIN accounts u ON u.id=d.sender WHERE d.recipient=$1 AND NOT d.recipient_hidden AND NOT d.seen AND u.deleted_at IS NULL AND NOT accounts_blocked(d.sender,$1)) + (SELECT count(*) FROM group_visible WHERE viewer=$1 AND sender<>$1 AND id>through_id AND NOT muted)
          FROM accounts a LEFT JOIN notifications n ON n.recipient=a.id AND n.read_at IS NULL
           AND NOT accounts_blocked(a.id,n.actor) AND EXISTS (SELECT 1 FROM accounts actor WHERE actor.id=n.actor AND actor.deleted_at IS NULL) AND (n.post_id IS NULL OR visible_post(n.post_id,a.id))
          WHERE a.id=$1 GROUP BY a.id",

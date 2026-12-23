@@ -1,7 +1,7 @@
 use super::*;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
-enum Action {
+pub(super) enum Action {
     Hide,
     Delete,
     Edit { text: String },
@@ -22,7 +22,7 @@ async fn change(
         .execute(&mut *tx)
         .await?;
     let row = sqlx::query_as::<_, Row>(&format!(
-        "select {ROW} from direct_messages where id=$3 and ({PAIR}) for update"
+        "select {ROW} from live_direct_messages where id=$3 and ({PAIR}) for update"
     ))
     .bind(me)
     .bind(peer)
@@ -33,7 +33,7 @@ async fn change(
     match action {
         Action::Hide | Action::Delete => {
             let query = if matches!(action, Action::Delete) {
-                "delete from direct_messages where id=$1 and $2 in(sender,recipient)"
+                "delete from live_direct_messages where id=$1 and $2 in(sender,recipient)"
             } else {
                 "update direct_messages set sender_hidden=sender_hidden or sender=$2,recipient_hidden=recipient_hidden or recipient=$2 where id=$1"
             };
@@ -43,7 +43,7 @@ async fn change(
                 .execute(&mut *tx)
                 .await?;
             let removed = sqlx::query(
-                "delete from direct_messages where id=$1 and sender_hidden and recipient_hidden",
+                "delete from live_direct_messages where id=$1 and sender_hidden and recipient_hidden",
             )
             .bind(id)
             .execute(&mut *tx)
@@ -70,13 +70,7 @@ async fn change(
                     body.edited = true;
                 }
                 Action::React { emoji } => {
-                    if ![
-                        "", "❤️", "👍", "🔥", "😂", "🥰", "😮", "😢", "👏", "👎", "🤝", "💯", "🤔",
-                    ]
-                    .contains(&emoji.as_str())
-                    {
-                        return Err(INVALID);
-                    }
+                    valid_emoji(&emoji)?;
                     body.reactions[usize::from(row.recipient == me)] = emoji;
                 }
                 _ => return Err(MISSING),
@@ -109,7 +103,7 @@ pub(super) async fn replies(app: &App, me: Uuid, peer: Uuid, messages: &mut [Val
         return Ok(());
     }
     let rows = sqlx::query_as::<_, Row>(&format!(
-        "select {ROW} from direct_messages where ({PAIR}) and id=any($3)"
+        "select {ROW} from live_direct_messages where ({PAIR}) and id=any($3)"
     ))
     .bind(me)
     .bind(peer)
@@ -132,6 +126,16 @@ pub(super) async fn replies(app: &App, me: Uuid, peer: Uuid, messages: &mut [Val
             };
             message["parent"] = json!({"mine":mine,"text":text,"mime":parent.mime,"round":parent.round,"post":parent.post});
         }
+    }
+    Ok(())
+}
+pub(super) fn valid_emoji(emoji: &str) -> Result<()> {
+    if ![
+        "", "❤️", "👍", "🔥", "😂", "🥰", "😮", "😢", "👏", "👎", "🤝", "💯", "🤔",
+    ]
+    .contains(&emoji)
+    {
+        return Err(INVALID);
     }
     Ok(())
 }

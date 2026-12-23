@@ -23,6 +23,9 @@ pub enum Entity {
     Post,
     Attachment,
     Poll,
+    Group,
+    GroupMessage,
+    DirectMessage,
     Report,
     Role,
 }
@@ -33,6 +36,9 @@ impl Entity {
             Self::Post => "posts",
             Self::Attachment => "post_media",
             Self::Poll => "polls",
+            Self::Group => "chat_groups",
+            Self::DirectMessage => "direct_messages",
+            Self::GroupMessage => "group_messages",
             Self::Report => "reports",
             Self::Role => "admin_roles",
         }
@@ -41,6 +47,7 @@ impl Entity {
         match self {
             Self::Attachment => "t.post_id=$1 AND t.position=$2",
             Self::Poll => "t.post_id=$1 AND $2::smallint=-1",
+            Self::DirectMessage | Self::GroupMessage => "t.moderation_id=$1 AND $2::smallint=-1",
             Self::Role => "t.account_id=$1 AND $2::smallint=-1",
             _ => "t.id=$1 AND $2::smallint=-1",
         }
@@ -68,8 +75,13 @@ pub async fn snapshot(
     part: i16,
     keys: &[&str],
 ) -> Result<Value> {
+    let row = if matches!(entity, Entity::GroupMessage | Entity::DirectMessage) {
+        "jsonb_build_object('deleted_at',t.deleted_at)"
+    } else {
+        "to_jsonb(t)"
+    };
     let query = format!(
-        "SELECT (SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(t)) WHERE key=ANY($3::text[]))
+        "SELECT (SELECT jsonb_object_agg(key,value) FROM jsonb_each({row}) WHERE key=ANY($3::text[]))
          FROM {} t WHERE {} FOR UPDATE", entity.table(), entity.matching()
     );
     sqlx::query_scalar(&query)
@@ -166,6 +178,10 @@ const CHANGES: &[&str] = &[
     "avatar",
     "banner",
     "roles",
+    "group_edit",
+    "group_badge",
+    "group_alias_add",
+    "group_alias_remove",
     "report_review",
     "remove",
     "undo",
@@ -320,6 +336,17 @@ pub async fn undo(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    if let Undo::Changes(changes) = undo {
+        for change in changes {
+            let kind = match change.entity {
+                Entity::Group => "group",
+                Entity::GroupMessage => "group_message",
+                Entity::DirectMessage => "direct_message",
+                _ => continue,
+            };
+            crate::chat::moderation::notify(&app, kind, change.id).await;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 pub async fn deliver_audit(app: App) {

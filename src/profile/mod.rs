@@ -216,7 +216,7 @@ pub async fn serve_avatar(app: &App, account: Uuid, headers: &HeaderMap) -> Resu
     match object_id {
         Some(id) => media::serve(app, id, "image/webp", headers).await,
         None => legacy
-            .map(media::legacy_image)
+            .map(|data| media::legacy_image(data, headers))
             .ok_or(ApiError(StatusCode::NOT_FOUND, "avatar_missing")),
     }
 }

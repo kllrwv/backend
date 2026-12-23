@@ -381,6 +381,7 @@ pub async fn image(
     State(app): State<App>,
     jar: CookieJar,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
 ) -> Result<Response> {
     let viewer = profile::completed(&app, &jar).await?;
     let bytes: Vec<u8> = sqlx::query_scalar(
@@ -391,7 +392,7 @@ pub async fn image(
     .fetch_optional(&app.0.db)
     .await?
     .ok_or(MISSING)?;
-    Ok(media::legacy_image(bytes))
+    Ok(media::legacy_image(bytes, &headers))
 }
 pub async fn attachment(
     State(app): State<App>,

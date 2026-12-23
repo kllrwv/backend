@@ -1,4 +1,6 @@
 mod actions;
+pub(crate) mod groups;
+pub(crate) mod moderation;
 use crate::{
     ApiError, App, Result,
     auth::{self, INVALID},
@@ -22,6 +24,7 @@ const LIMIT: usize = 12 * 1024 * 1024;
 pub fn routes() -> Router<App> {
     Router::new()
         .merge(actions::routes())
+        .merge(groups::routes())
         .route("/api/chats", get(inbox))
         .route("/api/chats/watch", get(watch))
         .route("/api/chats/media/{id}", get(media))
@@ -40,6 +43,8 @@ struct Content {
     quote: String,
     edited: bool,
     reactions: [String; 2],
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    votes: std::collections::BTreeMap<Uuid, String>,
     text: String,
     post: Option<Uuid>,
     mime: Option<String>,
@@ -115,17 +120,17 @@ const PAIR: &str = "(sender=$1 and recipient=$2 and not sender_hidden) or (sende
 const ROW: &str = "id,sender,recipient,request,extract(epoch from sent)::bigint sent,seen,payload";
 const PERSON: &str = "jsonb_build_object('id',a.id,'username',a.username,'name',a.display_name,'verified',a.verified,'avatar',not a.avatar_hidden and (a.avatar is not null or a.avatar_object_id is not null),'allowed',audience_allows(a.id,$1,a.message_access),'last',case when a.show_online and (select show_online from accounts where id=$1) then extract(epoch from a.last_seen)::bigint end)";
 async fn person(app: &App, me: Uuid, peer: Uuid) -> Result<Value> {
-    sqlx::query_scalar(&format!("select {PERSON} from accounts a where a.id=$2 and a.id<>$1 and a.username is not null and a.deleted_at is null and not accounts_blocked(a.id,$1)"))
+    sqlx::query_scalar(&format!("select {PERSON} || jsonb_build_object('can_report',exists(select from live_direct_messages where sender=$2 and recipient=$1 and not recipient_hidden)) from accounts a where a.id=$2 and a.id<>$1 and a.username is not null and a.deleted_at is null and not accounts_blocked(a.id,$1)"))
     .bind(me).bind(peer).fetch_optional(&app.0.db).await?.ok_or(MISSING)
 }
 async fn inbox(State(app): State<App>, jar: CookieJar) -> Result<Json<Value>> {
     let me = profile::completed(&app, &jar).await?.id;
     let rows=sqlx::query(&format!("with peers as (
-        select recipient peer,max(id) latest from direct_messages where sender=$1 and not sender_hidden group by recipient union all
-        select sender,max(id) from direct_messages where recipient=$1 and not recipient_hidden group by sender
+        select recipient peer,max(id) latest from live_direct_messages where sender=$1 and not sender_hidden group by recipient union all
+        select sender,max(id) from live_direct_messages where recipient=$1 and not recipient_hidden group by sender
     ), recent as (select peer,max(latest) latest from peers group by peer)
-    select {PERSON} person, m.*, (select count(*) from direct_messages where sender=a.id and recipient=$1 and not recipient_hidden and not seen) unread
-    from recent join accounts a on a.id=peer join (select {ROW} from direct_messages) m on m.id=latest
+    select {PERSON} person, m.*, (select count(*) from live_direct_messages where sender=a.id and recipient=$1 and not recipient_hidden and not seen) unread
+    from recent join accounts a on a.id=peer join (select {ROW} from live_direct_messages) m on m.id=latest
     where a.deleted_at is null and not accounts_blocked(a.id,$1) order by latest desc"))
     .bind(me).fetch_all(&app.0.db).await?;
     use sqlx::{FromRow, Row as _};
@@ -151,7 +156,7 @@ async fn history(
     let me = profile::completed(&app, &jar).await?.id;
     let user = person(&app, me, peer).await?;
     let count = q.count.unwrap_or(50).clamp(50, 500);
-    let rows=sqlx::query_as::<_,Row>(&format!("select {ROW} from direct_messages where ({PAIR}) and least(sender,recipient)=least($1::uuid,$2::uuid) and greatest(sender,recipient)=greatest($1,$2) and id<$3 order by id desc limit $4"))
+    let rows=sqlx::query_as::<_,Row>(&format!("select {ROW} from live_direct_messages where ({PAIR}) and least(sender,recipient)=least($1::uuid,$2::uuid) and greatest(sender,recipient)=greatest($1,$2) and id<$3 order by id desc limit $4"))
         .bind(me).bind(peer).bind(q.before.unwrap_or(i64::MAX)).bind(count+1).fetch_all(&app.0.db).await?;
     let mut messages = rows
         .iter()
@@ -176,7 +181,7 @@ async fn read(
 ) -> Result<StatusCode> {
     let me = profile::completed(&app, &jar).await?.id;
     person(&app, me, peer).await?;
-    let result=sqlx::query("update direct_messages set seen=true where recipient=$1 and sender=$2 and not recipient_hidden and id<=$3 and not seen and exists(select from direct_messages where recipient=$1 and sender=$2 and id=$3)")
+    let result=sqlx::query("update live_direct_messages set seen=true where recipient=$1 and sender=$2 and not recipient_hidden and id<=$3 and not seen and exists(select from live_direct_messages where recipient=$1 and sender=$2 and id=$3)")
         .bind(me).bind(peer).bind(id).execute(&app.0.db).await?;
     if result.rows_affected() > 0 {
         let _ = app.0.changes.send((me, peer));
@@ -195,11 +200,11 @@ async fn watch(
     let mut events = app.0.changes.subscribe();
     let me = profile::completed(&app, &jar).await?.id;
     let Some(after) = q.after else {
-        let cursor:i64=sqlx::query_scalar("select coalesce(max(id),0) from direct_messages where recipient=$1 and not recipient_hidden").bind(me).fetch_one(&app.0.db).await?;
+        let cursor:i64=sqlx::query_scalar("select greatest(coalesce((select max(id) from live_direct_messages where recipient=$1 and not recipient_hidden),0),coalesce((select max(id) from group_visible where viewer=$1),0))").bind(me).fetch_one(&app.0.db).await?;
         return Ok(Json(json!({"cursor":cursor,"sounds":[]})));
     };
     let incoming = |cursor: i64| {
-        sqlx::query_as::<_,(i64,bool)>("select m.id,coalesce((a.notice_preferences->>'all')::boolean,true) and coalesce((a.notice_preferences->>'messages')::boolean,true) and coalesce((a.notice_preferences->>'sound')::boolean,true) from direct_messages m join accounts a on a.id=m.recipient join accounts u on u.id=m.sender where m.recipient=$1 and not recipient_hidden and m.id>$2 and not accounts_blocked(m.sender,m.recipient) and u.deleted_at is null order by m.id limit 50").bind(me).bind(cursor).fetch_all(&app.0.db)
+        sqlx::query_as::<_,(i64,bool)>("select m.id,coalesce((a.notice_preferences->>'all')::boolean,true) and coalesce((a.notice_preferences->>'messages')::boolean,true) and coalesce((a.notice_preferences->>'sound')::boolean,true) from live_direct_messages m join accounts a on a.id=m.recipient join accounts u on u.id=m.sender where m.recipient=$1 and not recipient_hidden and m.id>$2 and not accounts_blocked(m.sender,m.recipient) and u.deleted_at is null union all select g.id,coalesce((a.notice_preferences->>'all')::boolean,true) and coalesce((a.notice_preferences->>'messages')::boolean,true) and coalesce((a.notice_preferences->>'sound')::boolean,true) from group_visible g join accounts a on a.id=g.viewer where g.viewer=$1 and g.sender<>$1 and g.id>$2 and not g.muted and g.id>g.through_id order by 1 limit 50").bind(me).bind(cursor).fetch_all(&app.0.db)
     };
     let mut rows = incoming(after).await?;
     if rows.is_empty() {
@@ -227,11 +232,22 @@ async fn send(
     State(app): State<App>,
     jar: CookieJar,
     Path(peer): Path<Uuid>,
+    form: Multipart,
+) -> Result<Json<Value>> {
+    send_to(app, jar, peer, form, false).await
+}
+async fn send_to(
+    app: App,
+    jar: CookieJar,
+    peer: Uuid,
     mut form: Multipart,
+    group: bool,
 ) -> Result<Json<Value>> {
     let me = profile::completed(&app, &jar).await?.id;
     auth::rate(&app, &format!("dm:{me}"), 90, 60).await?;
-    if person(&app, me, peer).await?["allowed"] != true {
+    if group {
+        groups::member(&mut *app.0.db.acquire().await?, peer, me).await?;
+    } else if person(&app, me, peer).await?["allowed"] != true {
         return Err(MISSING);
     }
     let mut body = Content::default();
@@ -315,10 +331,14 @@ async fn send(
         .map(|data| row.seal(&app, "media", data))
         .transpose()?;
     let mut tx = app.0.db.begin().await?;
-    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1,0))")
-        .bind(format!("dm:{}:{}", me.min(peer), me.max(peer)))
-        .execute(&mut *tx)
-        .await?;
+    if group {
+        groups::lock(&mut tx, peer, me).await?;
+    } else {
+        sqlx::query("select pg_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(format!("dm:{}:{}", me.min(peer), me.max(peer)))
+            .execute(&mut *tx)
+            .await?;
+    }
     let deleted: bool = sqlx::query_scalar(
         "select exists(select 1 from chat_deleted_requests where request_key=$1)",
     )
@@ -328,40 +348,46 @@ async fn send(
     if deleted {
         return Err(MISSING);
     }
-    let previous=sqlx::query_as::<_,Row>(&format!("select {ROW} from direct_messages where sender=$1 and recipient=$2 and request=$3 and not sender_hidden"))
+    if group {
+        if let Some(saved) = groups::validate(&app, &mut tx, &row, &body).await? {
+            return Ok(Json(saved));
+        }
+    } else {
+        let previous=sqlx::query_as::<_,Row>(&format!("select {ROW} from live_direct_messages where sender=$1 and recipient=$2 and request=$3 and not sender_hidden"))
         .bind(me).bind(peer).bind(row.request).fetch_optional(&mut *tx).await?;
-    if let Some(previous) = previous {
-        tx.commit().await?;
-        let mut view = previous.view(&app, me)?;
-        actions::replies(&app, me, peer, std::slice::from_mut(&mut view)).await?;
-        return Ok(Json(view));
-    }
-    if let Some(id) = body.reply {
-        let parent = sqlx::query_as::<_, Row>(&format!(
-            "select {ROW} from direct_messages where ({PAIR}) and id=$3 for share"
-        ))
-        .bind(me)
-        .bind(peer)
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(MISSING)?;
-        if !parent.content(&app)?.text.contains(&body.quote) {
+        if let Some(previous) = previous {
+            tx.commit().await?;
+            let mut view = previous.view(&app, me)?;
+            actions::replies(&app, me, peer, std::slice::from_mut(&mut view)).await?;
+            return Ok(Json(view));
+        }
+        if let Some(id) = body.reply {
+            let parent = sqlx::query_as::<_, Row>(&format!(
+                "select {ROW} from live_direct_messages where ({PAIR}) and id=$3 for share"
+            ))
+            .bind(me)
+            .bind(peer)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(MISSING)?;
+            if !parent.content(&app)?.text.contains(&body.quote) {
+                return Err(INVALID);
+            }
+        } else if !body.quote.is_empty() {
             return Err(INVALID);
         }
-    } else if !body.quote.is_empty() {
-        return Err(INVALID);
-    }
-    if let Some(post) = body.post {
-        let visible: bool =
-            sqlx::query_scalar("select visible_post($1,$2) and visible_post($1,$3)")
-                .bind(post)
-                .bind(me)
-                .bind(peer)
-                .fetch_one(&mut *tx)
-                .await?;
-        if !visible {
-            return Err(MISSING);
+        if let Some(post) = body.post {
+            let visible: bool =
+                sqlx::query_scalar("select visible_post($1,$2) and visible_post($1,$3)")
+                    .bind(post)
+                    .bind(me)
+                    .bind(peer)
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if !visible {
+                return Err(MISSING);
+            }
         }
     }
     let object = if file.is_some() && (app.0.secure || app.0.media.is_some()) {
@@ -376,6 +402,17 @@ async fn send(
     } else {
         None
     };
+    if group {
+        if let Some(object) = object {
+            crate::media::retain(&mut tx, object).await?;
+        }
+        let id:i64=sqlx::query_scalar("insert into group_messages(sender,room,request,payload,attachment,attachment_object_id) values($1,$2,$3,$4,$5,$6) returning id")
+        .bind(me).bind(peer).bind(row.request).bind(payload).bind(file).bind(object).fetch_one(&mut *tx).await?;
+        let saved = groups::one(&app, &mut tx, peer, me, id).await?;
+        tx.commit().await?;
+        groups::notify(&app, peer).await?;
+        return Ok(Json(saved));
+    }
     sqlx::query("select pg_advisory_xact_lock(hashtextextended($1,0))")
         .bind(format!("dm-incoming:{peer}"))
         .execute(&mut *tx)
@@ -404,27 +441,39 @@ async fn media(
     let me = profile::completed(&app, &jar).await?.id;
     auth::rate(&app, &format!("dm-media-read:{me}"), 240, 60).await?;
     let _slot = app.0.upload_slots.acquire().await.map_err(|_| FAILURE)?;
-    use sqlx::{FromRow, Row as _};
-    let result=sqlx::query(&format!("select {ROW},attachment,attachment_object_id from direct_messages m where id=$1 and ((sender=$2 and not sender_hidden) or (recipient=$2 and not recipient_hidden))
+    let result=sqlx::query(&format!("select {ROW},attachment,attachment_object_id from live_direct_messages m where id=$1 and ((sender=$2 and not sender_hidden) or (recipient=$2 and not recipient_hidden))
         and (attachment is not null or attachment_object_id is not null) and not accounts_blocked(sender,recipient)
         and not exists(select from accounts a where a.id in(m.sender,m.recipient) and a.deleted_at is not null)"))
         .bind(id).bind(me).fetch_optional(&app.0.db).await?.ok_or(MISSING)?;
+    media_response(&app, result, headers).await
+}
+async fn media_response(
+    app: &App,
+    result: sqlx::postgres::PgRow,
+    headers: axum::http::HeaderMap,
+) -> Result<Response> {
+    use sqlx::{FromRow, Row as _};
     let row = Row::from_row(&result)?;
     let mime = row.content(&app)?.mime.ok_or(MISSING)?;
     let object: Option<Uuid> = result.try_get("attachment_object_id")?;
-    let sealed = if let Some(object) = object {
-        crate::media::read_private(&app, object, LIMIT + 28).await?
-    } else {
-        result
-            .try_get::<Option<Vec<u8>>, _>("attachment")?
-            .ok_or(MISSING)?
+    let inline: Option<&[u8]> = result.try_get("attachment")?;
+    let cache = match object {
+        Some(id) => crate::media::MediaCache::object(id),
+        None => crate::media::MediaCache::bytes(inline.ok_or(MISSING)?),
+    };
+    if let Some(hit) = cache.revalidate(&headers) {
+        return Ok(hit);
+    }
+    let sealed = match object {
+        Some(id) => crate::media::read_private(app, id, LIMIT + 28).await?,
+        None => inline.ok_or(MISSING)?.to_vec(),
     };
     let bytes = row.open(&app, "media", sealed)?;
     let len = bytes.len();
     let mut bytes = axum::body::Bytes::from(bytes);
     let mut status = StatusCode::OK;
     let mut range = None;
-    if let Some(value) = headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+    if let Some(value) = cache.range(&headers) {
         let Some((start, end)) = byte_range(value, len) else {
             return Ok((
                 StatusCode::RANGE_NOT_SATISFIABLE,
@@ -458,7 +507,7 @@ async fn media(
             .headers_mut()
             .insert(header::CONTENT_RANGE, range.parse().map_err(|_| FAILURE)?);
     }
-    Ok(response)
+    Ok(cache.apply(response))
 }
 fn byte_range(value: &str, len: usize) -> Option<(usize, usize)> {
     let (a, b) = value.strip_prefix("bytes=")?.split_once('-')?;

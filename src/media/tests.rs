@@ -256,3 +256,20 @@ async fn storage_deletion_retries_and_never_removes_referenced_objects(db: PgPoo
     );
     server.abort();
 }
+#[test]
+fn image_revalidation_tracks_the_content() {
+    let mut headers = HeaderMap::new();
+    let image = legacy_image(vec![1, 2], &headers);
+    let tag = image.headers()[header::ETAG].to_str().unwrap();
+    headers.insert(
+        header::IF_NONE_MATCH,
+        format!("\"old\", W/{tag}").parse().unwrap(),
+    );
+    assert_eq!(
+        legacy_image(vec![1, 2], &headers).status(),
+        StatusCode::NOT_MODIFIED
+    );
+    let updated = legacy_image(vec![3, 4], &headers);
+    assert_eq!(updated.status(), StatusCode::OK);
+    assert_ne!(updated.headers()[header::ETAG], tag);
+}

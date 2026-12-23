@@ -108,12 +108,7 @@ pub async fn start(
     let provider = app.0.telegram_web.as_ref().ok_or(NOT_CONFIGURED)?;
     let registration = match input.mode {
         Mode::Login => None,
-        Mode::Register => {
-            if app.0.bot.is_none() {
-                return Err(NOT_CONFIGURED);
-            }
-            Some(pending_registration(&app, &jar).await?)
-        }
+        Mode::Register => Some(pending_registration(&app, &jar).await?),
     };
     rate(&app, "telegram web budget", 120, 60).await?;
     let jar = cancel(&app, jar).await?;

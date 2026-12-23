@@ -114,6 +114,8 @@ async fn account_metrics(app: &App) -> Result<(Value, Value, Value)> {
            SELECT object_id FROM post_media UNION SELECT avatar_object_id FROM accounts WHERE avatar_object_id IS NOT NULL
            UNION SELECT banner_object_id FROM accounts WHERE banner_object_id IS NOT NULL
            UNION SELECT attachment_object_id FROM direct_messages WHERE attachment_object_id IS NOT NULL
+           UNION SELECT attachment_object_id FROM group_messages WHERE attachment_object_id IS NOT NULL
+           UNION SELECT attachment_object_id FROM group_avatars WHERE attachment_object_id IS NOT NULL
          ) SELECT jsonb_build_object('objects',count(*),'measured',count(s.bytes),'bytes',coalesce(sum(s.bytes),0))
          FROM files LEFT JOIN media_sizes s USING (object_id)",
     ).fetch_one(&app.0.db).await?;

@@ -144,7 +144,22 @@ fn differences(
                     }
                 }
             }
-            "badge" => outcome(
+            "group_edit" => {
+                for key in ["name", "description"] {
+                    if before[key] != after[key] {
+                        line(
+                            lines,
+                            label(&t.fields, key, key),
+                            format_args!(
+                                "{} → {}",
+                                short_text(before[key].as_str().unwrap_or_default()),
+                                short_text(after[key].as_str().unwrap_or_default())
+                            ),
+                        );
+                    }
+                }
+            }
+            "badge" | "group_badge" => outcome(
                 t,
                 lines,
                 if after["verified"] == true {
@@ -270,6 +285,13 @@ pub async fn describe(
         );
     }
     differences(t, &mut lines, action, undo, reversed);
+    if let Some(address) = details["address"].as_str() {
+        line(
+            &mut lines,
+            label(&t.fields, "address", "address"),
+            format_args!("/group/{address}"),
+        );
+    }
     if let Some(Undo::Alias(change)) = undo {
         let (before, after) = if reversed {
             (&change.after, &change.before)

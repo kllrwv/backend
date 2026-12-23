@@ -159,6 +159,7 @@ pub async fn details(
                 .transpose()?
         );
         account["telegram"] = json!(telegram.map(|id| id.to_string()));
+        account["phone_linked"] = json!(key.is_some());
         account["phone"] = json!(
             key.as_deref()
                 .zip(number)
